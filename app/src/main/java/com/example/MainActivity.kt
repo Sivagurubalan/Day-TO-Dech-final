@@ -113,6 +113,7 @@ import com.example.ui.screens.TodayScreen
 import com.example.ui.screens.signOutGoogle
 import com.example.ui.theme.DayToDechTheme
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
@@ -124,19 +125,31 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         configureAppCheck(this, intent)
 
+        val firebaseReady = FirebaseApp.getApps(this).isNotEmpty()
+
         setContent {
-            var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-            DisposableEffect(Unit) {
-                val listener = FirebaseAuth.AuthStateListener { auth ->
-                    currentUser = auth.currentUser
+            var currentUser by remember {
+                mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+            }
+            if (firebaseReady) {
+                DisposableEffect(Unit) {
+                    val listener = FirebaseAuth.AuthStateListener { auth ->
+                        currentUser = auth.currentUser
+                    }
+                    Firebase.auth.addAuthStateListener(listener)
+                    onDispose { Firebase.auth.removeAuthStateListener(listener) }
                 }
-                Firebase.auth.addAuthStateListener(listener)
-                onDispose { Firebase.auth.removeAuthStateListener(listener) }
             }
 
             if (currentUser == null) {
                 DayToDechTheme(themeMode = "dark") {
-                    AuthScreen(onAuthSuccess = { currentUser = Firebase.auth.currentUser })
+                    AuthScreen(
+                        onAuthSuccess = {
+                            if (firebaseReady) {
+                                currentUser = Firebase.auth.currentUser
+                            }
+                        },
+                    )
                 }
             } else {
                 val user = currentUser!!

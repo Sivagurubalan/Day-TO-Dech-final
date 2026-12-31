@@ -180,7 +180,11 @@ fun GmailVerifyGate(
     var isVerifying by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val authUser = Firebase.auth.currentUser
+    val authUser = try {
+        Firebase.auth.currentUser
+    } catch (_: IllegalStateException) {
+        null
+    }
     val signedInVerifiedEmail = authUser?.email?.takeIf { authUser.isEmailVerified }
 
     Column(
@@ -286,10 +290,8 @@ fun GmailVerifyGate(
                             errorMessage = "Unable to open Google verification from this screen."
                             return@DechPrimaryButton
                         }
-                        val clientId = try {
-                            context.getString(R.string.default_web_client_id)
-                        } catch (_: Exception) {
-                            errorMessage = "Google verification configuration missing."
+                        val clientId = resolveDefaultWebClientId(context) ?: run {
+                            errorMessage = "Google verification configuration missing (add google-services.json)."
                             return@DechPrimaryButton
                         }
                         isVerifying = true

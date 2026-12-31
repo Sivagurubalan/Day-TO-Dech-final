@@ -33,6 +33,17 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
+      - name: Restore google-services.json from secret if configured
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON secret not set. Building APK without google-services.json (Google Sign-In/Firestore will require it)."
+          fi
+
       - name: Generate debug.keystore if missing
         run: |
           if [ ! -f debug.keystore ]; then

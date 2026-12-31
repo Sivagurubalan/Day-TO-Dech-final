@@ -67,6 +67,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -101,6 +102,20 @@ fun signOutGoogle(
     }
 }
 
+internal fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName,
+    )
+    if (resId == 0) return null
+    return try {
+        context.getString(resId).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -108,14 +123,16 @@ private fun attemptAutoSignIn(
     onAuthSuccess: () -> Unit,
     onFinished: () -> Unit,
 ) {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        onFinished()
+        return
+    }
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
         return
     }
     val activity = context.findActivity() ?: run { onFinished(); return }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onFinished()
         return
     }
@@ -290,10 +307,12 @@ fun AuthScreen(
                             errorMessage = "Unable to launch Google Sign-In without an Activity."
                             return@Button
                         }
-                        val clientId = try {
-                            context.getString(R.string.default_web_client_id)
-                        } catch (_: Exception) {
-                            errorMessage = "Google Sign-In configuration missing."
+                        val clientId = resolveDefaultWebClientId(context) ?: run {
+                            errorMessage = "Google Sign-In configuration missing (add google-services.json)."
+                            return@Button
+                        }
+                        if (FirebaseApp.getApps(context).isEmpty()) {
+                            errorMessage = "Firebase is not configured in this build (add google-services.json)."
                             return@Button
                         }
                         isLoading = true
