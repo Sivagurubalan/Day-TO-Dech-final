@@ -3,6 +3,7 @@ import {
   CATEGORIES,
   DAILY_QUOTES,
   EMAIL_CATEGORIES,
+  analyzeEmailFull,
   buildInsights,
   classifyEmail,
   clearState,
@@ -67,6 +68,8 @@ let newsState = { loading: false, error: null, items: [], query: "India technolo
 let emailFilter = "all";
 let emailSearch = "";
 let selectedEmailId = null;
+let emailAutoState = { running: false, progress: 0, total: 0, status: "" };
+let gmailSyncBusy = false;
 let globalQuery = "";
 let calcExpr = "";
 let unitValue = "10";
@@ -250,6 +253,131 @@ async function fetchLiveNews(customQuery = null) {
     newsState.error = "Unable to fetch live news feeds right now. Try another search or view your Saved News offline.";
   }
   render();
+}
+
+function logEmailAudit(action, detail) {
+  if (!Array.isArray(state.emailAuditLog)) state.emailAuditLog = [];
+  state.emailAuditLog.unshift({ ts: Date.now(), action, detail });
+  state.emailAuditLog = state.emailAuditLog.slice(0, 20);
+}
+
+async function analyzeAllEmailsAutomation(silent = false) {
+  if (emailAutoState.running || !state.emails.length) return;
+  const total = state.emails.length;
+  emailAutoState = { running: true, progress: 0, total, status: navigator.onLine ? "Checking sender DNS/SPF/DMARC & categorizing…" : "Running offline rules & spam detection…" };
+  render();
+
+  let spamCount = 0;
+  let verifiedCount = 0;
+  let changedCount = 0;
+
+  for (let i = 0; i < state.emails.length; i++) {
+    const em = state.emails[i];
+    const prevCat = em.categoryKey;
+    const prevVerdict = em.verdict;
+    const analysis = await analyzeEmailFull(
+      em.sender,
+      em.subject,
+      em.body,
+      state.emailRules,
+      state.learnedDomains,
+      state.profile.autoAnalyzeOnline !== false
+    );
+    state.emails[i] = { ...em, ...analysis };
+    if (analysis.verdict === "fake_spam") spamCount++;
+    if (analysis.dnsVerified === true) verifiedCount++;
+    if (analysis.categoryKey !== prevCat || analysis.verdict !== prevVerdict) changedCount++;
+    emailAutoState.progress = i + 1;
+    render();
+  }
+
+  const summary = `Analyzed ${total} emails • ${spamCount} marked fake/spam • ${verifiedCount} DNS-verified${changedCount ? ` • ${changedCount} recategorized` : ""}`;
+  logEmailAudit("Auto-Analyze All", summary);
+  emailAutoState = { running: false, progress: total, total, status: summary };
+  persistAndRender();
+  if (!silent) showToast(summary);
+}
+
+function loadGisScript() {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.oauth2) { resolve(); return; }
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.async = true;
+    s.defer = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("Could not load Google Identity Services"));
+    document.head.appendChild(s);
+  });
+}
+
+async function syncGmailAndAutoAnalyze() {
+  const clientId = String(state.profile.googleOAuthClientId || "").trim();
+  if (!clientId) {
+    showToast("Enter your Google OAuth Client ID first");
+    return;
+  }
+  if (!navigator.onLine) {
+    showToast("Gmail sync requires an internet connection");
+    return;
+  }
+  gmailSyncBusy = true;
+  render();
+  try {
+    await loadGisScript();
+    const token = await new Promise((resolve, reject) => {
+      const tokenClient = window.google.accounts.oauth2.initTokenClient({
+        client_id: clientId,
+        scope: "https://www.googleapis.com/auth/gmail.readonly",
+        callback: (resp) => (resp.access_token ? resolve(resp.access_token) : reject(new Error(resp.error || "Sign-in cancelled"))),
+      });
+      tokenClient.requestAccessToken({ prompt: "consent" });
+    });
+
+    const listRes = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=15", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!listRes.ok) throw new Error("Gmail API rejected request");
+    const listJson = await listRes.json();
+    const msgs = Array.isArray(listJson.messages) ? listJson.messages : [];
+    let added = 0;
+
+    for (const m of msgs) {
+      if (state.emails.some((e) => e.externalId === m.id)) continue;
+      const dRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!dRes.ok) continue;
+      const d = await dRes.json();
+      const hdr = (name) => d.payload?.headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value || "";
+      const sender = hdr("From") || "unknown@sender";
+      const subject = hdr("Subject") || "(No subject)";
+      const dateStr = hdr("Date") ? new Date(hdr("Date")).toLocaleString() : "Recent";
+      const body = String(d.snippet || "").trim() || subject;
+      const analysis = await analyzeEmailFull(sender, subject, body, state.emailRules, state.learnedDomains, true);
+      state.emails.unshift({
+        id: uid(),
+        externalId: m.id,
+        sender,
+        subject,
+        body,
+        receivedAt: dateStr,
+        read: !(d.labelIds || []).includes("UNREAD"),
+        ...analysis,
+      });
+      added++;
+    }
+
+    logEmailAudit("Gmail Auto-Sync", `Imported ${added} new emails and categorized online`);
+    showToast(`Synced ${added} Gmail messages & auto-categorized`);
+    persistAndRender();
+    if (added > 0) await analyzeAllEmailsAutomation(true);
+  } catch (err) {
+    showToast(err.message || "Gmail sync failed");
+  } finally {
+    gmailSyncBusy = false;
+    render();
+  }
 }
 
 /* ---------- Companion Local Intelligence ---------- */
@@ -452,10 +580,35 @@ function renderInbox() {
   const verdictBadge = (v) => v === "fake_spam" ? `<span class="badge badge-red">Spam / Fake</span>` : v === "suspicious" ? `<span class="badge badge-amber">Suspicious</span>` : `<span class="badge badge-green">Verified</span>`;
 
   return `
+    <div class="card" style="margin-bottom:16px;border-color:var(--border-strong)">
+      <div class="card-header" style="flex-wrap:wrap">
+        <div>
+          <h2 class="card-title">Automated Email Analysis &amp; Fake→Spam Engine</h2>
+          <p class="card-sub">Checks sender domain MX / SPF / DMARC online via Google DNS-over-HTTPS, categorizes all emails into 23 categories, and quarantines fake/scam emails as Spam.</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" data-action="analyze-all-emails" ${emailAutoState.running ? "disabled" : ""}>
+            ${emailAutoState.running ? `Analyzing ${emailAutoState.progress}/${emailAutoState.total}…` : "Auto-Analyze All Emails"}
+          </button>
+          <span class="badge ${navigator.onLine ? "badge-green" : "badge-amber"}">${navigator.onLine ? "Online DNS Check" : "Offline Rules"}</span>
+        </div>
+      </div>
+      ${emailAutoState.status ? `<div class="card-sub" style="margin-bottom:10px;color:var(--teal)"><strong>Last run:</strong> ${esc(emailAutoState.status)}</div>` : ""}
+      <div class="toggle-row">
+        <div><div style="font-weight:600;font-size:0.88rem">Verify sender domains online automatically</div><div class="card-sub">Uses real MX/SPF/DMARC lookups to catch spoofed or non-existent domains.</div></div>
+        <label class="switch"><input type="checkbox" id="toggle-auto-dns" ${state.profile.autoAnalyzeOnline !== false ? "checked" : ""} /><span class="slider"></span></label>
+      </div>
+      <form id="gmail-sync-form" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+        <input class="input" name="clientId" placeholder="Optional: Google OAuth Client ID for live Gmail sync" value="${esc(state.profile.googleOAuthClientId || "")}" style="flex:1;min-width:240px" />
+        <button class="btn" type="submit" ${gmailSyncBusy ? "disabled" : ""}>${gmailSyncBusy ? "Syncing Gmail…" : "Sync Gmail & Auto-Sort"}</button>
+      </form>
+      ${(state.emailAuditLog || []).length ? `<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px"><div class="card-sub" style="font-weight:600;margin-bottom:6px">Automation Log</div>${state.emailAuditLog.slice(0, 3).map((a) => `<div class="card-sub">• <strong>${esc(a.action)}:</strong> ${esc(a.detail)} (${formatTimeAgo(a.ts)})</div>`).join("")}</div>` : ""}
+    </div>
+
     <div class="grid grid-2" style="margin-bottom:16px">
       <div class="card">
         <div class="card-header">
-          <div><h2 class="card-title">Analyze & Categorize Email</h2><p class="card-sub">23-category classifier, phishing & priority scoring engine.</p></div>
+          <div><h2 class="card-title">Add &amp; Analyze Email</h2><p class="card-sub">23-category classifier, DNS check, phishing &amp; priority scoring.</p></div>
           <button class="btn btn-sm" data-action="lock-vault">Lock Vault</button>
         </div>
         <form id="email-form">
@@ -463,8 +616,8 @@ function renderInbox() {
           <div class="field"><label class="label">Subject</label><input class="input" name="subject" placeholder="Email subject line" required /></div>
           <div class="field"><label class="label">Message Body</label><textarea class="textarea" name="body" placeholder="Paste email content to classify, detect spam/urgency, and generate action summary…" required></textarea></div>
           <div class="btn-row">
-            <button class="btn btn-primary" type="submit">Analyze & Save</button>
-            <span class="badge ${navigator.onLine ? "badge-green" : "badge-amber"}">${navigator.onLine ? "Full Engine Ready" : "Local Rules Active"}</span>
+            <button class="btn btn-primary" type="submit">Analyze &amp; Save</button>
+            <span class="badge ${navigator.onLine ? "badge-green" : "badge-amber"}">${navigator.onLine ? "Online DNS + Rules" : "Local Rules Active"}</span>
           </div>
         </form>
       </div>
@@ -506,11 +659,13 @@ function renderInbox() {
           <div class="btn-row" style="margin-bottom:10px">
             ${verdictBadge(selected.verdict)}
             <span class="badge badge-blue">${esc(emailCatLabel(selected.categoryKey))}</span>
+            ${selected.dnsVerified === true ? `<span class="badge badge-green">DNS Verified</span>` : selected.dnsVerified === false ? `<span class="badge badge-red">Fake / No MX</span>` : ""}
             <span class="badge">Priority: ${esc(selected.priority)}</span>
             <span class="badge">Trust: ${selected.trustScore}%</span>
             <span class="badge">Importance: ${selected.importanceScore}%</span>
             <span class="badge">Engine: ${esc(selected.analysisEngine)}</span>
           </div>
+          ${selected.dnsDetails ? `<div class="card-sub" style="margin-bottom:6px"><strong>Domain Check:</strong> ${esc(selected.dnsDetails)}</div>` : ""}
           <div class="card-sub" style="margin-bottom:6px"><strong>Summary:</strong> ${esc(selected.summary)}</div>
           <div class="card-sub" style="margin-bottom:6px"><strong>Recommended Action:</strong> ${esc(selected.recommendedAction)} (~${selected.estimatedMinutes}m)</div>
           ${selected.spamSignals?.length ? `<div class="card-sub" style="color:var(--red);margin-bottom:6px"><strong>Spam Signals:</strong> ${esc(selected.spamSignals.join(", "))}</div>` : ""}
@@ -530,7 +685,7 @@ function renderInbox() {
           <div class="list-main" style="cursor:pointer" data-open-email="${esc(e.id)}">
             <div class="list-title">${esc(e.subject)}</div>
             <div class="list-meta">${esc(e.sender)} • ${esc(e.receivedAt || "")}</div>
-            <div class="btn-row" style="margin-top:6px">${verdictBadge(e.verdict)}<span class="badge badge-blue">${esc(emailCatLabel(e.categoryKey))}</span><span class="badge">Trust ${e.trustScore}%</span></div>
+            <div class="btn-row" style="margin-top:6px">${verdictBadge(e.verdict)}<span class="badge badge-blue">${esc(emailCatLabel(e.categoryKey))}</span>${e.dnsVerified === true ? `<span class="badge badge-green">DNS ✓</span>` : e.dnsVerified === false ? `<span class="badge badge-red">Fake Domain</span>` : ""}<span class="badge">Trust ${e.trustScore}%</span></div>
           </div>
           <div class="btn-row">
             <button class="btn btn-sm" data-toggle-read="${esc(e.id)}">${e.read ? "Unread" : "Read"}</button>
@@ -961,6 +1116,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (action === "refresh-weather") { fetchLiveWeather(); return; }
+  if (action === "analyze-all-emails") { analyzeAllEmailsAutomation(false); return; }
   if (action === "lock-vault") { vaultUnlocked = false; selectedEmailId = null; render(); showToast("Email Vault locked"); return; }
   if (action === "close-email") { selectedEmailId = null; render(); return; }
   if (action === "clear-chat") { state.companionMessages = []; persistAndRender(); showToast("Chat cleared"); return; }
@@ -1109,16 +1265,27 @@ document.addEventListener("submit", (e) => {
     }
     return;
   }
+  if (e.target.id === "gmail-sync-form") {
+    state.profile.googleOAuthClientId = String(fd.get("clientId") || "").trim();
+    saveState(state);
+    syncGmailAndAutoAnalyze();
+    return;
+  }
   if (e.target.id === "email-form") {
     const sender = String(fd.get("sender") || "").trim();
     const subject = String(fd.get("subject") || "").trim();
     const body = String(fd.get("body") || "").trim();
-    const analysis = classifyEmail(sender, subject, body, state.emailRules, state.learnedDomains);
-    const id = uid();
-    state.emails.unshift({ id, sender, subject, body, receivedAt: "Just now", read: false, ...analysis });
-    selectedEmailId = id;
-    persistAndRender();
-    showToast(`Analyzed → ${emailCatLabel(analysis.categoryKey)} (${analysis.priority})`);
+    const useOnline = state.profile.autoAnalyzeOnline !== false;
+    (async () => {
+      showToast(useOnline && navigator.onLine ? "Checking sender domain & analyzing…" : "Analyzing email…");
+      const analysis = await analyzeEmailFull(sender, subject, body, state.emailRules, state.learnedDomains, useOnline);
+      const id = uid();
+      state.emails.unshift({ id, sender, subject, body, receivedAt: "Just now", read: false, ...analysis });
+      logEmailAudit("Auto-Analyze", `${sender} → ${emailCatLabel(analysis.categoryKey)} (${analysis.verdict})`);
+      selectedEmailId = id;
+      persistAndRender();
+      showToast(analysis.verdict === "fake_spam" ? "Fake/spam email detected & quarantined" : `Categorized → ${emailCatLabel(analysis.categoryKey)}`);
+    })();
     return;
   }
   if (e.target.id === "rule-form") {
@@ -1195,6 +1362,7 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "toggle-theme") { state.profile.themeMode = e.target.checked ? "dark" : "light"; persistAndRender(); }
   if (e.target.id === "toggle-quote") { state.profile.dailyQuoteEnabled = e.target.checked; persistAndRender(); }
   if (e.target.id === "toggle-quiet") { state.profile.quietHoursEnabled = e.target.checked; persistAndRender(); }
+  if (e.target.id === "toggle-auto-dns") { state.profile.autoAnalyzeOnline = e.target.checked; persistAndRender(); }
 });
 
 /* ---------- Boot ---------- */

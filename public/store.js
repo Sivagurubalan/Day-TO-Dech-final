@@ -81,7 +81,10 @@ export function defaultState() {
       dailyQuoteEnabled: true,
       vaultPinHash: hashPin("1234"),
       favoriteQuoteIds: [],
+      autoAnalyzeOnline: true,
+      googleOAuthClientId: "",
     },
+    emailAuditLog: [],
     sessions: [
       { id: uid(), category: "work", minutes: 45, createdAt: now - 86400000 * 2 },
       { id: uid(), category: "focus", minutes: 25, createdAt: now - 86400000 * 1 },
@@ -313,6 +316,107 @@ export function classifyEmail(sender, subject, body, rules = [], learnedDomains 
     deadline: deadlineMatch ? deadlineMatch[0].slice(0, 40) : null,
     spamSignals,
     urgentSignals,
+    analysisEngine,
+  };
+}
+
+/**
+ * Real online sender-domain authentication check via Google Public DNS-over-HTTPS (CORS-friendly).
+ * Verifies MX record, SPF policy, and DMARC policy to catch fake/non-existent sender domains.
+ */
+const dnsCache = new Map();
+
+export async function verifySenderDomainOnline(sender) {
+  const domain = extractDomain(sender);
+  if (!domain) {
+    return { checked: false, domain: "", status: "missing-domain", hasMx: false, hasSpf: false, hasDmarc: false, signals: ["Missing or malformed sender domain"] };
+  }
+  if (dnsCache.has(domain)) return dnsCache.get(domain);
+  if (!navigator.onLine) {
+    return { checked: false, domain, status: "offline", hasMx: false, hasSpf: false, hasDmarc: false, signals: [] };
+  }
+
+  try {
+    const [mxRes, txtRes, dmarcRes] = await Promise.all([
+      fetch(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=MX`),
+      fetch(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=TXT`),
+      fetch(`https://dns.google/resolve?name=${encodeURIComponent("_dmarc." + domain)}&type=TXT`),
+    ]);
+    const mxJson = await mxRes.json();
+    const txtJson = await txtRes.json();
+    const dmarcJson = await dmarcRes.json();
+
+    const nxDomain = mxJson.Status === 3;
+    const hasMx = Array.isArray(mxJson.Answer) && mxJson.Answer.some((a) => a.type === 15);
+    const hasSpf = Array.isArray(txtJson.Answer) && txtJson.Answer.some((a) => /v=spf1/i.test(String(a.data || "")));
+    const hasDmarc = Array.isArray(dmarcJson.Answer) && dmarcJson.Answer.some((a) => /v=dmarc1/i.test(String(a.data || "")));
+
+    const signals = [];
+    if (nxDomain) signals.push(`Fake sender domain (${domain} does not exist)`);
+    else if (!hasMx) signals.push(`No valid mail server (MX record missing for ${domain})`);
+    if (hasSpf) signals.push("SPF verified");
+    if (hasDmarc) signals.push("DMARC verified");
+
+    const result = {
+      checked: true,
+      domain,
+      nxDomain,
+      hasMx,
+      hasSpf,
+      hasDmarc,
+      signals,
+      checkedAt: Date.now(),
+    };
+    dnsCache.set(domain, result);
+    return result;
+  } catch {
+    return { checked: false, domain, status: "error", hasMx: false, hasSpf: false, hasDmarc: false, signals: [] };
+  }
+}
+
+/**
+ * Full automated analysis pipeline: local 23-category classifier + phishing rules + online DNS/SPF/DMARC check.
+ * Automatically marks fake/non-existent/scam emails as spam.
+ */
+export async function analyzeEmailFull(sender, subject, body, rules = [], learnedDomains = {}, useOnline = true) {
+  const base = classifyEmail(sender, subject, body, rules, learnedDomains);
+  const spamSignals = [...(base.spamSignals || [])];
+  let { categoryKey, verdict, trustScore, priority, priorityLevel, importanceScore, analysisEngine, recommendedAction } = base;
+  let dnsInfo = null;
+
+  if (useOnline && navigator.onLine) {
+    dnsInfo = await verifySenderDomainOnline(sender);
+    if (dnsInfo.checked) {
+      analysisEngine = "online-dns+rules";
+      if (dnsInfo.nxDomain || !dnsInfo.hasMx) {
+        spamSignals.push(...dnsInfo.signals);
+        verdict = "fake_spam";
+        categoryKey = "spam";
+        trustScore = Math.min(trustScore, dnsInfo.nxDomain ? 5 : 18);
+        priority = "Low";
+        priorityLevel = "low";
+        importanceScore = Math.min(importanceScore, 12);
+        recommendedAction = "Fake or unverified sender domain detected online. Quarantined as Spam — do not click links or reply.";
+      } else {
+        if (dnsInfo.hasSpf) trustScore = Math.min(99, trustScore + 4);
+        if (dnsInfo.hasDmarc) trustScore = Math.min(99, trustScore + 4);
+      }
+    }
+  }
+
+  return {
+    ...base,
+    categoryKey,
+    verdict,
+    trustScore,
+    priority,
+    priorityLevel,
+    importanceScore,
+    important: priorityLevel === "critical" || priorityLevel === "high",
+    spamSignals: [...new Set(spamSignals)],
+    dnsVerified: dnsInfo?.checked ? (dnsInfo.hasMx && !dnsInfo.nxDomain) : null,
+    dnsDetails: dnsInfo?.signals?.join(" • ") || "",
+    recommendedAction,
     analysisEngine,
   };
 }
