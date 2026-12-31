@@ -408,7 +408,7 @@ class GmailSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val uid = Firebase.auth.currentUser?.uid ?: return Result.success()
+        val uid = runCatching { Firebase.auth.currentUser?.uid }.getOrNull() ?: return Result.success()
         val accountEmail = inputData.getString("account_email") ?: return Result.success()
         val mode = inputData.getString("mode") ?: "incremental"
         val store = EmailAutomationStore(applicationContext, uid)

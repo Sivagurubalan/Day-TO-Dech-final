@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import com.example.R
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -18,21 +19,44 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
-class DayToDechRepository(private val db: FirebaseFirestore) {
+class DayToDechRepository private constructor(
+    private val db: FirebaseFirestore?,
+    private val localStore: LocalDayToDechStore?,
+) {
 
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id),
-        ),
+    constructor(db: FirebaseFirestore) : this(db = db, localStore = null)
+
+    constructor(
+        context: Context,
+        useLocalMode: Boolean = false,
+        localUserId: String = "local_member",
+    ) : this(
+        db = if (!useLocalMode && FirebaseApp.getApps(context.applicationContext).isNotEmpty()) {
+            FirebaseFirestore.getInstance(
+                context.applicationContext.getString(R.string.firestore_database_id),
+            )
+        } else {
+            null
+        },
+        localStore = if (useLocalMode || FirebaseApp.getApps(context.applicationContext).isEmpty()) {
+            LocalDayToDechStore(context.applicationContext, localUserId)
+        } else {
+            null
+        },
     )
 
-    private val auth = Firebase.auth
+    val isLocalMode: Boolean get() = localStore != null
+
+    private val auth by lazy { Firebase.auth }
+
+    private fun requireDb(): FirebaseFirestore =
+        db ?: throw IllegalStateException("Firestore is unavailable in local workspace mode.")
 
     private fun requireUserId(): String =
         auth.currentUser?.uid
             ?: throw IllegalStateException("Please sign in with Google to access your Day-2-Dech workspace.")
 
-    private fun userDoc(uid: String) = db.collection("users").document(uid)
+    private fun userDoc(uid: String) = requireDb().collection("users").document(uid)
 
     private inline fun <T> Flow<T>.guardFirestore(
         uid: String,
@@ -50,7 +74,7 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         throw error
     }
 
-    fun observeProfile(): Flow<UserProfile?> = flow {
+    fun observeProfile(): Flow<UserProfile?> = localStore?.observeProfile() ?: flow {
         val uid = requireUserId()
         val path = "users/$uid"
         emitAll(
@@ -60,15 +84,15 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    fun observeSessions(): Flow<List<WorkSession>> = observeList("sessions", WorkSession::class.java)
-    fun observeHabits(): Flow<List<HabitLog>> = observeList("habits", HabitLog::class.java)
-    fun observeNotes(): Flow<List<NoteItem>> = observeList("notes", NoteItem::class.java)
-    fun observeReminders(): Flow<List<ReminderItem>> = observeList("reminders", ReminderItem::class.java)
-    fun observeEvents(): Flow<List<AdherenceEvent>> = observeList("events", AdherenceEvent::class.java)
-    fun observeEmails(): Flow<List<EmailMessage>> = observeList("emails", EmailMessage::class.java)
-    fun observeContacts(): Flow<List<ContactItem>> = observeList("contacts", ContactItem::class.java)
-    fun observeSavedNews(): Flow<List<SavedNewsItem>> = observeList("savedNews", SavedNewsItem::class.java)
-    fun observeCompanionMessages(): Flow<List<CompanionMessage>> = flow {
+    fun observeSessions(): Flow<List<WorkSession>> = localStore?.observeSessions() ?: observeList("sessions", WorkSession::class.java)
+    fun observeHabits(): Flow<List<HabitLog>> = localStore?.observeHabits() ?: observeList("habits", HabitLog::class.java)
+    fun observeNotes(): Flow<List<NoteItem>> = localStore?.observeNotes() ?: observeList("notes", NoteItem::class.java)
+    fun observeReminders(): Flow<List<ReminderItem>> = localStore?.observeReminders() ?: observeList("reminders", ReminderItem::class.java)
+    fun observeEvents(): Flow<List<AdherenceEvent>> = localStore?.observeEvents() ?: observeList("events", AdherenceEvent::class.java)
+    fun observeEmails(): Flow<List<EmailMessage>> = localStore?.observeEmails() ?: observeList("emails", EmailMessage::class.java)
+    fun observeContacts(): Flow<List<ContactItem>> = localStore?.observeContacts() ?: observeList("contacts", ContactItem::class.java)
+    fun observeSavedNews(): Flow<List<SavedNewsItem>> = localStore?.observeSavedNews() ?: observeList("savedNews", SavedNewsItem::class.java)
+    fun observeCompanionMessages(): Flow<List<CompanionMessage>> = localStore?.observeCompanionMessages() ?: flow {
         val uid = requireUserId()
         val path = "users/$uid/companion"
         emitAll(
@@ -93,6 +117,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun ensureUserInitialized(displayName: String, email: String?): Result<Unit> {
+        localStore?.let { store ->
+            return runCatching { store.ensureUserInitialized(displayName, email) }
+        }
         val path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
@@ -132,6 +159,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun updateProfileFields(fields: Map<String, Any?>): Result<Unit> {
+        localStore?.let { store ->
+            return runCatching { store.updateProfileFields(fields) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
@@ -149,6 +179,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun logSession(category: TaskCategory, minutes: Int): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.logSession(category, minutes) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/sessions"
         return try {
             val uid = requireUserId()
@@ -172,6 +205,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun logHabit(category: TaskCategory, source: String = "quick"): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.logHabit(category, source) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/habits"
         return try {
             val uid = requireUserId()
@@ -193,9 +229,13 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteHabit(habitId: String): Result<Unit> = deleteDoc("habits", habitId)
+    suspend fun deleteHabit(habitId: String): Result<Unit> =
+        localStore?.let { store -> runCatching { store.deleteHabit(habitId) } } ?: deleteDoc("habits", habitId)
 
     suspend fun addNote(category: TaskCategory, body: String): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.addNote(category, body) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/notes"
         return try {
             val uid = requireUserId()
@@ -219,7 +259,8 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteNote(noteId: String): Result<Unit> = deleteDoc("notes", noteId)
+    suspend fun deleteNote(noteId: String): Result<Unit> =
+        localStore?.let { store -> runCatching { store.deleteNote(noteId) } } ?: deleteDoc("notes", noteId)
 
     suspend fun addReminder(
         title: String,
@@ -227,6 +268,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         tier: PriorityTier,
         time: String,
     ): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.addReminder(title, category, tier, time) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/reminders"
         return try {
             val uid = requireUserId()
@@ -255,6 +299,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun toggleReminder(reminderId: String, enabled: Boolean): Result<Unit> {
+        localStore?.let { store ->
+            return runCatching { store.toggleReminder(reminderId, enabled) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/reminders/$reminderId"
         return try {
             val uid = requireUserId()
@@ -271,6 +318,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun triggerEvent(reminder: ReminderItem): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.triggerEvent(reminder) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/events"
         return try {
             val uid = requireUserId()
@@ -297,6 +347,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun resolveEvent(eventId: String, choice: String?, reason: String? = null): Result<Unit> {
+        localStore?.let { store ->
+            return runCatching { store.resolveEvent(eventId, choice, reason) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/events/$eventId"
         return try {
             val uid = requireUserId()
@@ -319,6 +372,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun escalateEvent(eventId: String, currentLevel: Int): Result<Unit> {
+        localStore?.let { store ->
+            return runCatching { store.escalateEvent(eventId, currentLevel) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/events/$eventId"
         return try {
             val uid = requireUserId()
@@ -336,6 +392,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun addEmail(email: EmailMessage): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.addEmail(email) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/emails"
         return try {
             val uid = requireUserId()
@@ -399,6 +458,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun updateEmail(emailId: String, updates: Map<String, Any?>): Result<Unit> {
+        localStore?.let { store ->
+            return runCatching { store.updateEmail(emailId, updates) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/emails/$emailId"
         return try {
             val uid = requireUserId()
@@ -416,9 +478,13 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteEmail(emailId: String): Result<Unit> = deleteDoc("emails", emailId)
+    suspend fun deleteEmail(emailId: String): Result<Unit> =
+        localStore?.let { store -> runCatching { store.deleteEmail(emailId) } } ?: deleteDoc("emails", emailId)
 
     suspend fun clearEmailsForAccount(accountEmail: String?): Result<Int> {
+        localStore?.let { store ->
+            return runCatching { store.clearEmailsForAccount(accountEmail) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/emails"
         return try {
             val uid = requireUserId()
@@ -430,7 +496,7 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
             }
             var deleted = 0
             snap.documents.chunked(400).forEach { chunk ->
-                val batch = db.batch()
+                val batch = requireDb().batch()
                 chunk.forEach { batch.delete(it.reference) }
                 batch.commit().await()
                 deleted += chunk.size
@@ -445,6 +511,9 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun addContact(name: String, relation: String, email: String, phone: String?): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.addContact(name, relation, email, phone) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/contacts"
         return try {
             val uid = requireUserId()
@@ -468,9 +537,13 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteContact(contactId: String): Result<Unit> = deleteDoc("contacts", contactId)
+    suspend fun deleteContact(contactId: String): Result<Unit> =
+        localStore?.let { store -> runCatching { store.deleteContact(contactId) } } ?: deleteDoc("contacts", contactId)
 
     suspend fun saveNewsItem(item: LocalNewsItem): Result<String> {
+        localStore?.let { store ->
+            return runCatching { store.saveNewsItem(item) }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/savedNews"
         return try {
             val uid = requireUserId()
@@ -498,7 +571,8 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun deleteSavedNews(articleId: String): Result<Unit> = deleteDoc("savedNews", articleId)
+    suspend fun deleteSavedNews(articleId: String): Result<Unit> =
+        localStore?.let { store -> runCatching { store.deleteSavedNews(articleId) } } ?: deleteDoc("savedNews", articleId)
 
     suspend fun addCompanionMessage(
         role: String,
@@ -507,6 +581,11 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
         suggestedActionLabel: String? = null,
         suggestedRoute: String? = null,
     ): Result<String> {
+        localStore?.let { store ->
+            return runCatching {
+                store.addCompanionMessage(role, text, engine, suggestedActionLabel, suggestedRoute)
+            }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/companion"
         return try {
             val uid = requireUserId()
@@ -531,11 +610,14 @@ class DayToDechRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun clearCompanionMessages(): Result<Unit> {
+        localStore?.let { store ->
+            return runCatching { store.clearCompanionMessages() }
+        }
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/companion"
         return try {
             val uid = requireUserId()
             val snap = userDoc(uid).collection("companion").get().await()
-            val batch = db.batch()
+            val batch = requireDb().batch()
             snap.documents.forEach { batch.delete(it.reference) }
             batch.commit().await()
             Result.success(Unit)

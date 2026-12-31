@@ -31,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,7 +96,7 @@ fun signOutGoogle(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { Firebase.auth.signOut() }
                 onDone()
             }
         }
@@ -161,10 +162,14 @@ private fun attemptAutoSignIn(
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit,
+    onContinueLocal: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val firebaseReady = remember(context) {
+        FirebaseApp.getApps(context).isNotEmpty() && resolveDefaultWebClientId(context) != null
+    }
 
     var isLoading by remember { mutableStateOf(false) }
     var isChecking by remember { mutableStateOf(true) }
@@ -300,83 +305,128 @@ fun AuthScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        val activity = context.findActivity() ?: run {
-                            errorMessage = "Unable to launch Google Sign-In without an Activity."
-                            return@Button
-                        }
-                        val clientId = resolveDefaultWebClientId(context) ?: run {
-                            errorMessage = "Google Sign-In configuration missing (add google-services.json)."
-                            return@Button
-                        }
-                        if (FirebaseApp.getApps(context).isEmpty()) {
-                            errorMessage = "Firebase is not configured in this build (add google-services.json)."
-                            return@Button
-                        }
-                        isLoading = true
-                        val option = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-                        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-                        scope.launch {
-                            try {
-                                val cred = credentialManager.getCredential(activity, request).credential
-                                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                                    Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-                                    isLoading = false
-                                    onAuthSuccess()
-                                } else {
-                                    isLoading = false
-                                    errorMessage = "Unexpected credential type returned."
-                                }
-                            } catch (e: GetCredentialCancellationException) {
-                                Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-                                isLoading = false
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Log.e("Auth", "Google Sign-In failed", e)
-                                isLoading = false
-                                errorMessage = e.localizedMessage ?: "Sign in failed. Please try again."
+                if (firebaseReady) {
+                    Button(
+                        onClick = {
+                            errorMessage = null
+                            val activity = context.findActivity() ?: run {
+                                errorMessage = "Unable to launch Google Sign-In without an Activity."
+                                return@Button
                             }
+                            val clientId = resolveDefaultWebClientId(context) ?: run {
+                                errorMessage = "Google Sign-In configuration missing (add google-services.json)."
+                                return@Button
+                            }
+                            if (FirebaseApp.getApps(context).isEmpty()) {
+                                errorMessage = "Firebase is not configured in this build (add google-services.json)."
+                                return@Button
+                            }
+                            isLoading = true
+                            val option = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+                            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                            scope.launch {
+                                try {
+                                    val cred = credentialManager.getCredential(activity, request).credential
+                                    if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                                        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                                        Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    } else {
+                                        isLoading = false
+                                        errorMessage = "Unexpected credential type returned."
+                                    }
+                                } catch (e: GetCredentialCancellationException) {
+                                    Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+                                    isLoading = false
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Log.e("Auth", "Google Sign-In failed", e)
+                                    isLoading = false
+                                    errorMessage = e.localizedMessage ?: "Sign in failed. Please try again."
+                                }
+                            }
+                        },
+                        enabled = !isLoading && !isChecking,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF09090B),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("google_sign_in_button"),
+                    ) {
+                        if (isLoading || isChecking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color(0xFF09090B),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = if (isChecking) "Checking session…" else "Signing in…",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        } else {
+                            Text(
+                                text = "Sign in with Google",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            )
                         }
-                    },
-                    enabled = !isLoading && !isChecking,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.White,
-                        contentColor = Color(0xFF09090B),
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("google_sign_in_button"),
-                ) {
-                    if (isLoading || isChecking) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = Color(0xFF09090B),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.width(10.dp))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = onContinueLocal,
+                        enabled = !isLoading && !isChecking,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, Color(0xFF3F3F46)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("local_workspace_button"),
+                    ) {
                         Text(
-                            text = if (isChecking) "Checking session…" else "Signing in…",
+                            text = "Continue in Local Workspace",
+                            color = Color.White,
                             style = MaterialTheme.typography.titleSmall,
                         )
-                    } else {
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Synced securely to your private Firestore workspace, or stay on-device.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF71717A),
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Button(
+                        onClick = onContinueLocal,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF09090B),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("local_workspace_button"),
+                    ) {
                         Text(
-                            text = "Sign in with Google",
+                            text = "Open Local Workspace",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         )
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Runs privately on your device with full local persistence. Add google-services.json to enable Google Sign-In & cloud sync.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF71717A),
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Synced securely to your private Firestore workspace.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF71717A),
-                )
             }
         }
     }

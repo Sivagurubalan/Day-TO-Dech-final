@@ -126,10 +126,14 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
 
         val firebaseReady = FirebaseApp.getApps(this).isNotEmpty()
+        val sessionPrefs = getSharedPreferences("dtd_session_mode", MODE_PRIVATE)
 
         setContent {
             var currentUser by remember {
                 mutableStateOf(if (firebaseReady) Firebase.auth.currentUser else null)
+            }
+            var localModeActive by remember {
+                mutableStateOf(sessionPrefs.getBoolean("use_local_workspace", false))
             }
             if (firebaseReady) {
                 DisposableEffect(Unit) {
@@ -141,29 +145,41 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            if (currentUser == null) {
+            if (currentUser == null && !localModeActive) {
                 DayToDechTheme(themeMode = "dark") {
                     AuthScreen(
                         onAuthSuccess = {
                             if (firebaseReady) {
+                                sessionPrefs.edit().putBoolean("use_local_workspace", false).apply()
+                                localModeActive = false
                                 currentUser = Firebase.auth.currentUser
                             }
+                        },
+                        onContinueLocal = {
+                            sessionPrefs.edit().putBoolean("use_local_workspace", true).apply()
+                            localModeActive = true
                         },
                     )
                 }
             } else {
-                val user = currentUser!!
-                key(user.uid) {
+                val user = currentUser
+                val useLocalMode = user == null || !firebaseReady
+                val activeUid = if (useLocalMode) "local_member" else user!!.uid
+                val activeName = if (useLocalMode) "Local Member" else (user?.displayName ?: "Member")
+                val activeEmail = if (useLocalMode) "On-device workspace" else user?.email.orEmpty()
+
+                key(activeUid) {
                     val context = LocalContext.current
                     val vm: DayToDechViewModel = viewModel(
-                        key = user.uid,
+                        key = activeUid,
                         factory = viewModelFactory {
                             initializer {
                                 DayToDechViewModel.create(
                                     context = context.applicationContext,
-                                    userId = user.uid,
-                                    userName = user.displayName ?: "Member",
-                                    userEmail = user.email,
+                                    userId = activeUid,
+                                    userName = activeName,
+                                    userEmail = if (useLocalMode) null else user?.email,
+                                    useLocalMode = useLocalMode,
                                 )
                             }
                         },
@@ -172,8 +188,15 @@ class MainActivity : ComponentActivity() {
                     DayToDechTheme(themeMode = profile?.themeMode ?: "dark") {
                         WorkspaceShell(
                             viewModel = vm,
-                            userDisplayName = user.displayName ?: "Member",
-                            userEmail = user.email.orEmpty(),
+                            userDisplayName = profile?.displayName ?: activeName,
+                            userEmail = activeEmail,
+                            isLocalMode = useLocalMode,
+                            onSignOut = {
+                                if (useLocalMode) {
+                                    sessionPrefs.edit().putBoolean("use_local_workspace", false).apply()
+                                    localModeActive = false
+                                }
+                            },
                         )
                     }
                 }
@@ -201,6 +224,8 @@ private fun WorkspaceShell(
     viewModel: DayToDechViewModel,
     userDisplayName: String,
     userEmail: String,
+    isLocalMode: Boolean = false,
+    onSignOut: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -296,12 +321,16 @@ private fun WorkspaceShell(
                     Spacer(Modifier.height(12.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     NavigationDrawerItem(
-                        label = { Text("Sign Out") },
+                        label = { Text(if (isLocalMode) "Exit Local Workspace" else "Sign Out") },
                         icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
                         selected = false,
                         onClick = {
                             scope.launch { drawerState.close() }
-                            signOutGoogle(credentialManager, scope)
+                            if (isLocalMode) {
+                                onSignOut()
+                            } else {
+                                signOutGoogle(credentialManager, scope)
+                            }
                         },
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )

@@ -2,6 +2,7 @@ package com.example.data
 
 import android.util.Log
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -267,12 +268,22 @@ class GeminiAiRepository(
     private fun normalizeCacheKey(prefix: String, raw: String): String =
         "$prefix::${raw.trim().lowercase().replace(Regex("\\s+"), " ").take(400)}"
 
+    private fun isFirebaseReady(): Boolean = runCatching {
+        FirebaseApp.getInstance() != null
+    }.getOrDefault(false)
+
+    private fun firebaseUnavailableException() =
+        IllegalStateException("Gemini AI requires Firebase (google-services.json). Local workspace features continue working offline.")
+
     suspend fun streamCompanionReply(
         history: List<CompanionMessage>,
         userQuestion: String,
         workspaceContext: String,
         onDelta: (String) -> Unit,
     ): Result<String> {
+        if (!isFirebaseReady()) {
+            return Result.failure(firebaseUnavailableException())
+        }
         val startMs = System.currentTimeMillis()
         val cacheKey = normalizeCacheKey("chat", "$workspaceContext|$userQuestion")
         if (history.size <= 2) {
@@ -345,6 +356,7 @@ class GeminiAiRepository(
         learnedHints: String = "",
         includeReplyDraft: Boolean = true,
     ): Result<AiEmailAnalysis> {
+        if (!isFirebaseReady()) return Result.failure(firebaseUnavailableException())
         val startMs = System.currentTimeMillis()
         val safeSender = sanitizeUntrustedEmailText(sender, 200)
         val safeSubject = sanitizeUntrustedEmailText(subject, 300)
@@ -403,6 +415,7 @@ class GeminiAiRepository(
 
     suspend fun summarizeEmailThread(messages: List<RawGmailMessage>): Result<String> {
         if (messages.isEmpty()) return Result.failure(IllegalArgumentException("No thread messages"))
+        if (!isFirebaseReady()) return Result.failure(firebaseUnavailableException())
         val transcript = messages.take(12).joinToString("\n---\n") { m ->
             "From: ${sanitizeUntrustedEmailText(m.sender, 120)} (${m.dateHeader.take(32)})\n" +
                 sanitizeUntrustedEmailText(m.body, 700)
@@ -438,6 +451,7 @@ class GeminiAiRepository(
         body: String,
         userGuidance: String = "",
     ): Result<String> {
+        if (!isFirebaseReady()) return Result.failure(firebaseUnavailableException())
         return try {
             val guidance = if (userGuidance.isNotBlank()) "User guidance: ${userGuidance.take(300)}" else "Keep tone polite, concise, and professional."
             val prompt = """
@@ -470,6 +484,7 @@ class GeminiAiRepository(
     suspend fun translateNaturalSearchToGmailQuery(naturalQuery: String): Result<String> {
         val clean = naturalQuery.trim()
         if (clean.isBlank()) return Result.success("")
+        if (!isFirebaseReady()) return Result.failure(firebaseUnavailableException())
         val cacheKey = normalizeCacheKey("gsearch", clean)
         cache.get(cacheKey)?.let { return Result.success(it) }
         return try {
@@ -504,6 +519,7 @@ class GeminiAiRepository(
         publisher: String,
         excerpt: String,
     ): Result<String> {
+        if (!isFirebaseReady()) return Result.failure(firebaseUnavailableException())
         val startMs = System.currentTimeMillis()
         val cacheKey = normalizeCacheKey("news_sum", "$publisher|$title")
         cache.get(cacheKey)?.let { cached ->

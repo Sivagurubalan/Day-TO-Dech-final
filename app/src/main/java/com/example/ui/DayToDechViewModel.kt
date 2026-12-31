@@ -1424,6 +1424,7 @@ class DayToDechViewModel(
             userId: String,
             userName: String,
             userEmail: String?,
+            useLocalMode: Boolean = false,
         ): DayToDechViewModel {
             val prefs = context.applicationContext.getSharedPreferences(
                 "dtd_gmail_verify_$userId",
@@ -1434,7 +1435,11 @@ class DayToDechViewModel(
                 userId = userId,
                 userName = userName,
                 userEmail = userEmail,
-                repository = DayToDechRepository(appCtx),
+                repository = DayToDechRepository(
+                    context = appCtx,
+                    useLocalMode = useLocalMode,
+                    localUserId = userId,
+                ),
                 aiRepository = GeminiAiRepository(),
                 locationWeatherService = LocationWeatherService(appCtx),
                 liveNewsEngine = LiveNewsEngine(),
