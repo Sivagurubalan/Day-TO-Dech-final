@@ -1,0 +1,41 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// DECH. Obsidian Glass (Dark Primary)
+val DechDarkCanvas = Color(0xFF09090B)
+val DechDarkSurface = Color(0xFF111115)
+val DechDarkSurfaceRaised = Color(0xFF18181D)
+val DechDarkSurfaceGlass = Color(0xE0141418)
+val DechDarkBorder = Color(0xFF23232A)
+val DechDarkBorderStrong = Color(0xFF34343E)
+val DechDarkTextPrimary = Color(0xFFFFFFFF)
+val DechDarkTextSecondary = Color(0xFFA1A1AA)
+val DechDarkTextTertiary = Color(0xFF71717A)
+
+// DECH. Monochrome (Light)
+val DechLightCanvas = Color(0xFFF4F4F5)
+val DechLightSurface = Color(0xFFFFFFFF)
+val DechLightSurfaceRaised = Color(0xFFFAFAFA)
+val DechLightSurfaceGlass = Color(0xECFFFFFF)
+val DechLightBorder = Color(0xFFE4E4E7)
+val DechLightBorderStrong = Color(0xFFD4D4D8)
+val DechLightTextPrimary = Color(0xFF09090B)
+val DechLightTextSecondary = Color(0xFF52525B)
+val DechLightTextTertiary = Color(0xFF71717A)
+
+// Semantic Accents (matching Day-2-Dech web tokens)
+val DechSuccess = Color(0xFF16A34A)
+val DechSuccessBright = Color(0xFF22C55E)
+val DechWarning = Color(0xFFD97706)
+val DechWarningBright = Color(0xFFF59E0B)
+val DechCritical = Color(0xFFDC2626)
+val DechCriticalBright = Color(0xFFEF4444)
+
+// Task Category Accents (matching src/shared/taxonomy.ts)
+val CatHealth = Color(0xFFDC2626)
+val CatWork = Color(0xFF2563EB)
+val CatFocus = Color(0xFF0D9488)
+val CatChores = Color(0xFF16A34A)
+val CatAdmin = Color(0xFFD97706)
+val CatSocial = Color(0xFF475569)

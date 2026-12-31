@@ -1,0 +1,197 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User workspace preferences, location, quiet hours, and vault metadata.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string", "description": "Display name" },
+        "email": { "type": "string", "description": "Email address" },
+        "themeMode": { "type": "string", "enum": ["light", "dark", "system"] },
+        "quietHoursEnabled": { "type": "boolean" },
+        "quietHoursStart": { "type": "string" },
+        "quietHoursEnd": { "type": "string" },
+        "criticalBypass": { "type": "boolean" },
+        "city": { "type": "string" },
+        "district": { "type": "string" },
+        "state": { "type": "string" },
+        "country": { "type": "string" },
+        "postalCode": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracyMeters": { "type": "number" },
+        "vaultPinHash": { "type": "string" },
+        "vaultLocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["displayName", "themeMode", "createdAt"]
+    },
+    "WorkSession": {
+      "title": "WorkSession",
+      "description": "Completed focus timer session.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["health", "work", "focus", "chores", "admin", "social"] },
+        "minutes": { "type": "integer" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["category", "minutes", "createdAt"]
+    },
+    "HabitLog": {
+      "title": "HabitLog",
+      "description": "Quick habit check-in log.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["health", "work", "focus", "chores", "admin", "social"] },
+        "source": { "type": "string", "enum": ["quick", "manual"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["category", "source", "createdAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Daily journal reflection or quick note.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["health", "work", "focus", "chores", "admin", "social"] },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["category", "body", "createdAt"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Scheduled recurring or one-time reminder.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["health", "work", "focus", "chores", "admin", "social"] },
+        "tier": { "type": "string", "enum": ["critical", "important", "routine"] },
+        "time": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["title", "category", "tier", "time", "enabled", "createdAt"]
+    },
+    "AdherenceEvent": {
+      "title": "AdherenceEvent",
+      "description": "Triggered alert event with escalation stage and resolution.",
+      "type": "object",
+      "properties": {
+        "reminderId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["health", "work", "focus", "chores", "admin", "social"] },
+        "tier": { "type": "string", "enum": ["critical", "important", "routine"] },
+        "choice": { "type": "string", "enum": ["done", "snooze", "skip"] },
+        "reason": { "type": "string" },
+        "escalationLevel": { "type": "integer" },
+        "firedAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["title", "category", "tier", "escalationLevel", "createdAt"]
+    },
+    "EmailMessage": {
+      "title": "EmailMessage",
+      "description": "Analyzed email inside the privacy vault.",
+      "type": "object",
+      "properties": {
+        "sender": { "type": "string" },
+        "subject": { "type": "string" },
+        "snippet": { "type": "string" },
+        "body": { "type": "string" },
+        "categoryKey": {
+          "type": "string",
+          "enum": [
+            "important", "work", "personal", "education", "finance",
+            "shopping", "travel", "promotions", "social", "newsletters",
+            "updates", "bills", "security", "spam", "other"
+          ]
+        },
+        "verdict": { "type": "string", "enum": ["authentic", "suspicious", "fake_spam"] },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "trustScore": { "type": "integer" },
+        "importanceScore": { "type": "integer" },
+        "important": { "type": "boolean" },
+        "read": { "type": "boolean" },
+        "needsReply": { "type": "boolean" },
+        "gmailLabelApplied": { "type": "boolean" },
+        "externalMessageId": { "type": "string" },
+        "summary": { "type": "string" },
+        "recommendedAction": { "type": "string" },
+        "estimatedMinutes": { "type": "integer" },
+        "deadline": { "type": "string" },
+        "spamSignals": { "type": "array" },
+        "urgentSignals": { "type": "array" },
+        "analysisEngine": { "type": "string" },
+        "receivedAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["sender", "subject", "categoryKey", "verdict", "priority", "trustScore", "importanceScore", "important", "read", "createdAt"]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Trusted caregiver or escalation contact.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "relation": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "notifyOnCritical": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["name", "relation", "email", "notifyOnCritical", "createdAt"]
+    },
+    "SavedNewsItem": {
+      "title": "SavedNewsItem",
+      "description": "Bookmarked local or smart news article.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "source": { "type": "string" },
+        "category": { "type": "string" },
+        "scope": { "type": "string" },
+        "url": { "type": "string" },
+        "locationLabel": { "type": "string" },
+        "imageKey": { "type": "string" },
+        "publishedAt": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["title", "source", "category", "createdAt"]
+    },
+    "CompanionMessage": {
+      "title": "CompanionMessage",
+      "description": "Message in the AI Companion conversation.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "text": { "type": "string" },
+        "engine": { "type": "string" },
+        "suggestedActionLabel": { "type": "string" },
+        "suggestedRoute": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Use FieldValue.serverTimestamp()" }
+      },
+      "required": ["role", "text", "engine", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profile & workspace prefs" },
+    "/users/{userId}/sessions/{sessionId}": { "schema": { "$ref": "#/entities/WorkSession" }, "description": "Focus timer sessions" },
+    "/users/{userId}/habits/{habitId}": { "schema": { "$ref": "#/entities/HabitLog" }, "description": "Quick habit check-ins" },
+    "/users/{userId}/notes/{noteId}": { "schema": { "$ref": "#/entities/Note" }, "description": "Daily notes & reflections" },
+    "/users/{userId}/reminders/{reminderId}": { "schema": { "$ref": "#/entities/Reminder" }, "description": "Scheduled reminders" },
+    "/users/{userId}/events/{eventId}": { "schema": { "$ref": "#/entities/AdherenceEvent" }, "description": "Escalating reminder alert events" },
+    "/users/{userId}/emails/{emailId}": { "schema": { "$ref": "#/entities/EmailMessage" }, "description": "Privacy Vault analyzed emails" },
+    "/users/{userId}/contacts/{contactId}": { "schema": { "$ref": "#/entities/Contact" }, "description": "Caregiver contacts" },
+    "/users/{userId}/savedNews/{articleId}": { "schema": { "$ref": "#/entities/SavedNewsItem" }, "description": "Saved news articles" },
+    "/users/{userId}/companion/{messageId}": { "schema": { "$ref": "#/entities/CompanionMessage" }, "description": "AI Companion chat history" }
+  }
+}

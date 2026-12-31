@@ -1,0 +1,349 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isTaskCategory(val) {
+      return val is string && val in ['health', 'work', 'focus', 'chores', 'admin', 'social'];
+    }
+
+    function isPriorityTier(val) {
+      return val is string && val in ['critical', 'important', 'routine'];
+    }
+
+    function isEmailCategory(val) {
+      return val is string && val in [
+        'important', 'urgent', 'work', 'personal', 'education', 'finance',
+        'bills', 'shopping', 'shipping', 'travel', 'promotions', 'social',
+        'newsletters', 'technology', 'jobs', 'government', 'security',
+        'subscriptions', 'events', 'receipts', 'spam', 'needs_review', 'other',
+        'updates'
+      ];
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptTimestamp(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is timestamp && data[key] <= request.time);
+    }
+
+    function isValidUserProfile(data) {
+      return data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             data.themeMode is string && data.themeMode in ['light', 'dark', 'system'] &&
+             isOptString(data, 'email', 200) &&
+             (!('quietHoursEnabled' in data) || data.quietHoursEnabled is bool) &&
+             isOptString(data, 'quietHoursStart', 10) &&
+             isOptString(data, 'quietHoursEnd', 10) &&
+             (!('criticalBypass' in data) || data.criticalBypass is bool) &&
+             isOptString(data, 'city', 120) &&
+             isOptString(data, 'district', 120) &&
+             isOptString(data, 'state', 120) &&
+             isOptString(data, 'country', 120) &&
+             isOptString(data, 'postalCode', 32) &&
+             (!('latitude' in data) || data.latitude == null || data.latitude is number) &&
+             (!('longitude' in data) || data.longitude == null || data.longitude is number) &&
+             (!('accuracyMeters' in data) || data.accuracyMeters == null || data.accuracyMeters is number) &&
+             isOptString(data, 'vaultPinHash', 128) &&
+             (!('vaultLocked' in data) || data.vaultLocked is bool) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidSession(data) {
+      return isTaskCategory(data.category) &&
+             data.minutes is int && data.minutes >= 1 && data.minutes <= 1440 &&
+             isOptTimestamp(data, 'startedAt') &&
+             isOptTimestamp(data, 'endedAt') &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidHabit(data) {
+      return isTaskCategory(data.category) &&
+             data.source is string && data.source in ['quick', 'manual'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidNote(data) {
+      return isTaskCategory(data.category) &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 4000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidReminder(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             isTaskCategory(data.category) &&
+             isPriorityTier(data.tier) &&
+             data.time is string && data.time.size() >= 4 && data.time.size() <= 10 &&
+             data.enabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidEvent(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             isOptString(data, 'reminderId', 128) &&
+             isTaskCategory(data.category) &&
+             isPriorityTier(data.tier) &&
+             (!('choice' in data) || data.choice == null || (data.choice is string && data.choice in ['done', 'snooze', 'skip'])) &&
+             isOptString(data, 'reason', 500) &&
+             data.escalationLevel is int && data.escalationLevel >= 0 && data.escalationLevel <= 2 &&
+             isOptTimestamp(data, 'firedAt') &&
+             isOptTimestamp(data, 'resolvedAt') &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidEmail(data) {
+      return data.sender is string && data.sender.size() >= 1 && data.sender.size() <= 300 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 500 &&
+             isOptString(data, 'snippet', 1000) &&
+             isOptString(data, 'body', 20000) &&
+             isEmailCategory(data.categoryKey) &&
+             (!('secondaryCategories' in data) || (data.secondaryCategories is list && data.secondaryCategories.size() <= 6 && (data.secondaryCategories.size() == 0 || data.secondaryCategories[0] is string))) &&
+             data.verdict is string && data.verdict in ['authentic', 'suspicious', 'fake_spam'] &&
+             data.priority is string && data.priority in ['Critical', 'High', 'Medium', 'Normal', 'Low'] &&
+             isOptString(data, 'priorityLevel', 20) &&
+             data.trustScore is int && data.trustScore >= 0 && data.trustScore <= 100 &&
+             data.importanceScore is int && data.importanceScore >= 0 && data.importanceScore <= 100 &&
+             (!('confidence' in data) || (data.confidence is int && data.confidence >= 0 && data.confidence <= 100)) &&
+             data.important is bool &&
+             data.read is bool &&
+             (!('needsReply' in data) || data.needsReply is bool) &&
+             isOptString(data, 'replyReason', 500) &&
+             isOptString(data, 'suggestedReply', 4000) &&
+             (!('gmailLabelApplied' in data) || data.gmailLabelApplied is bool) &&
+             isOptString(data, 'externalMessageId', 160) &&
+             isOptString(data, 'threadId', 160) &&
+             isOptString(data, 'recipients', 500) &&
+             isOptString(data, 'cc', 500) &&
+             (!('gmailLabels' in data) || (data.gmailLabels is list && data.gmailLabels.size() <= 25 && (data.gmailLabels.size() == 0 || data.gmailLabels[0] is string))) &&
+             (!('attachmentNames' in data) || (data.attachmentNames is list && data.attachmentNames.size() <= 25 && (data.attachmentNames.size() == 0 || data.attachmentNames[0] is string))) &&
+             isOptString(data, 'accountEmail', 200) &&
+             isOptString(data, 'gmailUrl', 500) &&
+             isOptString(data, 'summary', 2000) &&
+             isOptString(data, 'recommendedAction', 1000) &&
+             (!('estimatedMinutes' in data) || data.estimatedMinutes == null || (data.estimatedMinutes is int && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 600)) &&
+             isOptString(data, 'deadline', 200) &&
+             (!('spamSignals' in data) || (data.spamSignals is list && data.spamSignals.size() <= 15 && (data.spamSignals.size() == 0 || data.spamSignals[0] is string))) &&
+             (!('urgentSignals' in data) || (data.urgentSignals is list && data.urgentSignals.size() <= 15 && (data.urgentSignals.size() == 0 || data.urgentSignals[0] is string))) &&
+             isOptString(data, 'analysisEngine', 60) &&
+             isOptString(data, 'receivedAt', 80) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             isOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidContact(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.relation is string && data.relation.size() >= 1 && data.relation.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             isOptString(data, 'phone', 40) &&
+             data.notifyOnCritical is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSavedNews(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 400 &&
+             isOptString(data, 'summary', 2000) &&
+             data.source is string && data.source.size() >= 1 && data.source.size() <= 160 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             isOptString(data, 'scope', 40) &&
+             isOptString(data, 'url', 1000) &&
+             isOptString(data, 'locationLabel', 200) &&
+             isOptString(data, 'imageKey', 40) &&
+             isOptString(data, 'publishedAt', 80) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCompanionMessage(data) {
+      return data.role is string && data.role in ['user', 'assistant'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 12000 &&
+             data.engine is string && data.engine.size() >= 1 && data.engine.size() <= 60 &&
+             isOptString(data, 'suggestedActionLabel', 80) &&
+             isOptString(data, 'suggestedRoute', 60) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId) &&
+                       incoming().keys().hasAll(['displayName', 'themeMode', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'displayName', 'email', 'themeMode',
+                         'quietHoursEnabled', 'quietHoursStart', 'quietHoursEnd', 'criticalBypass',
+                         'city', 'district', 'state', 'country', 'postalCode', 'latitude', 'longitude', 'accuracyMeters',
+                         'vaultPinHash', 'vaultLocked', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+      allow update: if isOwner(userId) && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'themeMode',
+                         'quietHoursEnabled', 'quietHoursStart', 'quietHoursEnd', 'criticalBypass',
+                         'city', 'district', 'state', 'country', 'postalCode', 'latitude', 'longitude', 'accuracyMeters',
+                         'vaultPinHash', 'vaultLocked', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /sessions/{sessionId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow create: if isOwner(userId) && isValidId(sessionId) &&
+                         incoming().keys().hasAll(['category', 'minutes', 'createdAt']) &&
+                         incoming().keys().hasOnly(['category', 'minutes', 'startedAt', 'endedAt', 'createdAt']) &&
+                         isValidSession(incoming());
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      match /habits/{habitId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(habitId);
+        allow create: if isOwner(userId) && isValidId(habitId) &&
+                         incoming().keys().hasAll(['category', 'source', 'createdAt']) &&
+                         incoming().keys().hasOnly(['category', 'source', 'createdAt']) &&
+                         isValidHabit(incoming());
+        allow delete: if isOwner(userId) && isValidId(habitId);
+      }
+
+      match /notes/{noteId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(noteId);
+        allow create: if isOwner(userId) && isValidId(noteId) &&
+                         incoming().keys().hasAll(['category', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['category', 'body', 'createdAt']) &&
+                         isValidNote(incoming());
+        allow delete: if isOwner(userId) && isValidId(noteId);
+      }
+
+      match /reminders/{reminderId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(reminderId);
+        allow create: if isOwner(userId) && isValidId(reminderId) &&
+                         incoming().keys().hasAll(['title', 'category', 'tier', 'time', 'enabled', 'createdAt']) &&
+                         incoming().keys().hasOnly(['title', 'category', 'tier', 'time', 'enabled', 'createdAt', 'updatedAt']) &&
+                         isValidReminder(incoming());
+        allow update: if isOwner(userId) && isValidId(reminderId) &&
+                         isValidReminder(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'tier', 'time', 'enabled', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(reminderId);
+      }
+
+      match /events/{eventId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(eventId);
+        allow create: if isOwner(userId) && isValidId(eventId) &&
+                         incoming().keys().hasAll(['title', 'category', 'tier', 'escalationLevel', 'createdAt']) &&
+                         incoming().keys().hasOnly(['reminderId', 'title', 'category', 'tier', 'choice', 'reason', 'escalationLevel', 'firedAt', 'resolvedAt', 'createdAt', 'updatedAt']) &&
+                         isValidEvent(incoming());
+        allow update: if isOwner(userId) && isValidId(eventId) &&
+                         isValidEvent(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['choice', 'reason', 'escalationLevel', 'resolvedAt', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(eventId);
+      }
+
+      match /emails/{emailId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(emailId);
+        allow create: if isOwner(userId) && isValidId(emailId) &&
+                         incoming().keys().hasAll(['sender', 'subject', 'categoryKey', 'verdict', 'priority', 'trustScore', 'importanceScore', 'important', 'read', 'createdAt']) &&
+                         incoming().keys().hasOnly([
+                           'sender', 'subject', 'snippet', 'body', 'categoryKey', 'secondaryCategories', 'verdict',
+                           'priority', 'priorityLevel', 'trustScore', 'importanceScore', 'confidence', 'important',
+                           'read', 'needsReply', 'replyReason', 'suggestedReply', 'gmailLabelApplied',
+                           'externalMessageId', 'threadId', 'recipients', 'cc', 'gmailLabels', 'attachmentNames',
+                           'accountEmail', 'gmailUrl', 'summary', 'recommendedAction', 'estimatedMinutes',
+                           'deadline', 'spamSignals', 'urgentSignals', 'analysisEngine', 'receivedAt',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidEmail(incoming());
+        allow update: if isOwner(userId) && isValidId(emailId) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'categoryKey', 'secondaryCategories', 'verdict', 'priority', 'priorityLevel',
+                           'trustScore', 'importanceScore', 'confidence', 'important', 'read', 'needsReply',
+                           'replyReason', 'suggestedReply', 'gmailLabelApplied', 'gmailLabels',
+                           'summary', 'recommendedAction', 'estimatedMinutes', 'deadline',
+                           'spamSignals', 'urgentSignals', 'analysisEngine', 'updatedAt'
+                         ]) &&
+                         isEmailCategory(incoming().categoryKey) &&
+                         incoming().verdict in ['authentic', 'suspicious', 'fake_spam'] &&
+                         incoming().priority in ['Critical', 'High', 'Medium', 'Normal', 'Low'] &&
+                         incoming().trustScore is int && incoming().trustScore >= 0 && incoming().trustScore <= 100 &&
+                         incoming().importanceScore is int && incoming().importanceScore >= 0 && incoming().importanceScore <= 100 &&
+                         incoming().important is bool &&
+                         incoming().read is bool &&
+                         isOptString(incoming(), 'priorityLevel', 20) &&
+                         isOptString(incoming(), 'replyReason', 500) &&
+                         isOptString(incoming(), 'suggestedReply', 4000) &&
+                         isOptString(incoming(), 'summary', 2000) &&
+                         isOptString(incoming(), 'recommendedAction', 1000) &&
+                         isOptString(incoming(), 'deadline', 200) &&
+                         (!('confidence' in incoming()) || (incoming().confidence is int && incoming().confidence >= 0 && incoming().confidence <= 100)) &&
+                         (!('needsReply' in incoming()) || incoming().needsReply is bool) &&
+                         (!('gmailLabelApplied' in incoming()) || incoming().gmailLabelApplied is bool) &&
+                         (!('estimatedMinutes' in incoming()) || incoming().estimatedMinutes == null || (incoming().estimatedMinutes is int && incoming().estimatedMinutes >= 0 && incoming().estimatedMinutes <= 600)) &&
+                         isOptString(incoming(), 'analysisEngine', 60) &&
+                         isOptTimestamp(incoming(), 'updatedAt');
+        allow delete: if isOwner(userId) && isValidId(emailId);
+      }
+
+      match /contacts/{contactId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(contactId);
+        allow create: if isOwner(userId) && isValidId(contactId) &&
+                         incoming().keys().hasAll(['name', 'relation', 'email', 'notifyOnCritical', 'createdAt']) &&
+                         incoming().keys().hasOnly(['name', 'relation', 'email', 'phone', 'notifyOnCritical', 'createdAt']) &&
+                         isValidContact(incoming());
+        allow delete: if isOwner(userId) && isValidId(contactId);
+      }
+
+      match /savedNews/{articleId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(articleId);
+        allow create: if isOwner(userId) && isValidId(articleId) &&
+                         incoming().keys().hasAll(['title', 'source', 'category', 'createdAt']) &&
+                         incoming().keys().hasOnly(['title', 'summary', 'source', 'category', 'scope', 'url', 'locationLabel', 'imageKey', 'publishedAt', 'createdAt']) &&
+                         isValidSavedNews(incoming());
+        allow delete: if isOwner(userId) && isValidId(articleId);
+      }
+
+      match /companion/{messageId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow create: if isOwner(userId) && isValidId(messageId) &&
+                         incoming().keys().hasAll(['role', 'text', 'engine', 'createdAt']) &&
+                         incoming().keys().hasOnly(['role', 'text', 'engine', 'suggestedActionLabel', 'suggestedRoute', 'createdAt']) &&
+                         isValidCompanionMessage(incoming());
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+    }
+  }
+}
