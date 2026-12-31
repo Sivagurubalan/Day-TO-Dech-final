@@ -1,11 +1,14 @@
-/* Day-2-Dech Service Worker — PWABuilder-compatible offline support, caching, and safe updates */
-const CACHE_VERSION = "v1.0.1";
+/* Day-2-Dech Service Worker — Offline-First Web App Caching */
+const CACHE_VERSION = "v2.0.0";
 const STATIC_CACHE = `daytodech-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `daytodech-runtime-${CACHE_VERSION}`;
 
 const PRECACHE_ASSETS = [
   "/",
   "/index.html",
+  "/styles.css",
+  "/app.js",
+  "/store.js",
   "/offline.html",
   "/manifest.json",
   "/icons/icon-192.png",

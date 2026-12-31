@@ -1,278 +1,63 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Day-2-Dech — One Life, One Ecosystem</title>
     <meta
       name="description"
-      content="Privacy-first daily focus, encrypted email vault, local district news reader, AI companion, escalating reminder alerts, and everyday services."
+      content="Offline-first personal workspace web app for daily focus, PIN-protected email vault, live news & weather, escalating alerts, rituals, and insights."
     />
     <meta name="theme-color" content="#09090B" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Day-2-Dech" />
-    <meta property="og:title" content="Day-2-Dech" />
-    <meta
-      property="og:description"
-      content="One Life, One Ecosystem — daily focus, Gmail vault, live local news, alerts, and AI companion."
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="/icons/icon-512.png" />
-
     <link rel="manifest" href="/manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
-    <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
-
-    <style>
-      :root {
-        color-scheme: dark;
-      }
-      * {
-        box-sizing: border-box;
-      }
-      html,
-      body {
-        margin: 0;
-        min-height: 100%;
-        background: #09090b;
-        color: #f4f4f5;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      }
-      body {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 24px;
-        background-image: radial-gradient(circle at top, #18181f 0%, #09090b 60%);
-      }
-      .shell {
-        width: 100%;
-        max-width: 480px;
-        background: rgba(17, 17, 21, 0.92);
-        border: 1px solid #27272a;
-        border-radius: 28px;
-        padding: 36px 28px;
-        text-align: center;
-      }
-      .badge {
-        display: inline-grid;
-        place-items: center;
-        width: 72px;
-        height: 72px;
-        border-radius: 20px;
-        background: #09090b;
-        border: 1px solid #27272a;
-        margin-bottom: 20px;
-      }
-      .badge img {
-        width: 46px;
-        height: 46px;
-      }
-      .eyebrow {
-        margin: 0 0 10px;
-        font-size: 0.72rem;
-        letter-spacing: 0.18em;
-        text-transform: uppercase;
-        color: #a1a1aa;
-      }
-      .wordmark {
-        width: 220px;
-        height: auto;
-        margin: 0 auto 14px;
-        display: block;
-      }
-      .subtitle {
-        margin: 0 0 24px;
-        color: #a1a1aa;
-        font-size: 0.95rem;
-        line-height: 1.55;
-      }
-      .pillars {
-        list-style: none;
-        padding: 16px 18px;
-        margin: 0 0 24px;
-        border-radius: 20px;
-        border: 1px solid #23232a;
-        background: rgba(9, 9, 11, 0.55);
-        text-align: left;
-        display: grid;
-        gap: 10px;
-        font-size: 0.9rem;
-        color: #e4e4e7;
-      }
-      .pillars li {
-        display: flex;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .pillars span {
-        color: #a1a1aa;
-        font-size: 0.82rem;
-      }
-      .actions {
-        display: grid;
-        gap: 10px;
-      }
-      button {
-        appearance: none;
-        border: 0;
-        border-radius: 14px;
-        min-height: 48px;
-        padding: 12px 20px;
-        font-size: 0.95rem;
-        font-weight: 600;
-        cursor: pointer;
-      }
-      .primary {
-        background: #f4f4f5;
-        color: #09090b;
-      }
-      .primary:hover {
-        background: #e4e4e7;
-      }
-      .secondary {
-        background: #18181b;
-        color: #f4f4f5;
-        border: 1px solid #27272a;
-      }
-      .hidden {
-        display: none;
-      }
-      .status {
-        margin: 14px 0 0;
-        font-size: 0.8rem;
-        color: #71717a;
-      }
-    </style>
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main class="shell">
-      <div class="badge">
-        <img src="/icons/icon-192.png" alt="Day-2-Dech emblem" width="46" height="46" />
+    <div class="app-shell">
+      <div class="drawer-backdrop" id="drawer-backdrop"></div>
+
+      <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+        <div class="brand-row">
+          <div class="brand-icon">
+            <img src="/icons/icon-192.png" alt="Day-2-Dech logo" width="22" height="22" />
+          </div>
+          <div class="brand-meta">
+            <div class="brand-name">Day-2-Dech</div>
+            <div class="brand-sub">Offline-First Web App</div>
+          </div>
+        </div>
+        <nav class="nav-list" id="nav-list"></nav>
+        <div class="sidebar-footer">
+          <div>Data stored privately in your browser.</div>
+          <div>Online only for live news &amp; weather.</div>
+        </div>
+      </aside>
+
+      <div class="main-col">
+        <header class="topbar">
+          <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Open menu"></button>
+          <div class="topbar-title" id="topbar-title">Today</div>
+          <div class="topbar-spacer"></div>
+          <div class="status-pill" id="net-pill" role="status">
+            <span class="status-dot"></span><span>Online</span>
+          </div>
+          <button class="icon-btn" id="vault-btn" type="button" aria-label="Email Vault lock"></button>
+          <button class="icon-btn" id="theme-btn" type="button" aria-label="Toggle theme"></button>
+        </header>
+
+        <main class="content" id="content"></main>
       </div>
-      <p class="eyebrow">One Life, One Ecosystem</p>
-      <img class="wordmark" src="/icons/brand-logo-white.png" alt="Day To Dech" />
-      <p class="subtitle">
-        Native Android &amp; PWABuilder-ready workspace for daily focus, PIN-protected Gmail
-        categorization, live local news, escalating alerts, and AI assistance.
-      </p>
 
-      <ul class="pillars">
-        <li><strong>Focus &amp; Alerts</strong> <span>Timer, habits &amp; reminders</span></li>
-        <li><strong>Email Vault</strong> <span>23-category Gmail sorting</span></li>
-        <li><strong>Local News</strong> <span>Live weather &amp; briefings</span></li>
-        <li><strong>AI Companion</strong> <span>Workspace-aware help</span></li>
-      </ul>
+      <nav class="bottombar" id="bottombar" aria-label="Quick navigation"></nav>
+    </div>
 
-      <div class="actions">
-        <button id="install-btn" class="primary hidden" type="button">Install App</button>
-        <button id="update-btn" class="secondary hidden" type="button">
-          Update Available — Reload
-        </button>
-      </div>
-      <p id="sw-status" class="status" role="status">Offline ready when installed.</p>
-    </main>
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-    <script>
-      (function () {
-        const installBtn = document.getElementById("install-btn");
-        const updateBtn = document.getElementById("update-btn");
-        const statusEl = document.getElementById("sw-status");
-        let deferredPrompt = null;
-        let waitingWorker = null;
-        let refreshing = false;
-
-        const isStandalone =
-          window.matchMedia("(display-mode: standalone)").matches ||
-          window.navigator.standalone === true ||
-          document.referrer.startsWith("android-app://");
-
-        if (isStandalone) {
-          statusEl.textContent = "Running as installed app.";
-        }
-
-        const sectionParam = new URLSearchParams(window.location.search).get("section");
-        if (sectionParam) {
-          const labels = {
-            today: "Focus & Alerts",
-            inbox: "Email Vault",
-            news: "Local News",
-            alerts: "Alerts",
-          };
-          const selected = labels[sectionParam];
-          if (selected) {
-            statusEl.textContent = selected + " — available in the native Android app build.";
-          }
-        }
-
-        window.addEventListener("beforeinstallprompt", (event) => {
-          event.preventDefault();
-          if (isStandalone) return;
-          deferredPrompt = event;
-          installBtn.classList.remove("hidden");
-        });
-
-        installBtn.addEventListener("click", async () => {
-          if (!deferredPrompt) return;
-          deferredPrompt.prompt();
-          const { outcome } = await deferredPrompt.userChoice;
-          if (outcome === "accepted") {
-            installBtn.classList.add("hidden");
-            statusEl.textContent = "Day-2-Dech installed.";
-          }
-          deferredPrompt = null;
-        });
-
-        window.addEventListener("appinstalled", () => {
-          installBtn.classList.add("hidden");
-          statusEl.textContent = "Day-2-Dech installed.";
-        });
-
-        updateBtn.addEventListener("click", () => {
-          if (waitingWorker) {
-            waitingWorker.postMessage({ type: "SKIP_WAITING" });
-          }
-        });
-
-        if ("serviceWorker" in navigator) {
-          navigator.serviceWorker.addEventListener("controllerchange", () => {
-            if (refreshing) return;
-            refreshing = true;
-            window.location.reload();
-          });
-
-          window.addEventListener("load", () => {
-            navigator.serviceWorker
-              .register("/service-worker.js", { scope: "/" })
-              .then((registration) => {
-                statusEl.textContent = "Offline caching active.";
-
-                if (registration.waiting) {
-                  waitingWorker = registration.waiting;
-                  updateBtn.classList.remove("hidden");
-                }
-
-                registration.addEventListener("updatefound", () => {
-                  const next = registration.installing;
-                  if (!next) return;
-                  next.addEventListener("statechange", () => {
-                    if (next.state === "installed" && navigator.serviceWorker.controller) {
-                      waitingWorker = next;
-                      updateBtn.classList.remove("hidden");
-                      statusEl.textContent = "A newer version is ready.";
-                    }
-                  });
-                });
-              })
-              .catch(() => {
-                statusEl.textContent = "Running without offline service worker.";
-              });
-          });
-        }
-      })();
-    </script>
+    <script type="module" src="/app.js"></script>
   </body>
 </html>

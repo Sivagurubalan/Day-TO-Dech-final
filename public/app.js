@@ -1,0 +1,1239 @@
+/* Day-2-Dech Web App — Complete Interactive Workspace */
+import {
+  CATEGORIES,
+  DAILY_QUOTES,
+  EMAIL_CATEGORIES,
+  buildInsights,
+  classifyEmail,
+  clearState,
+  extractDomain,
+  hashPin,
+  loadState,
+  saveState,
+  uid,
+} from "./store.js";
+
+const TABS = [
+  { key: "today", label: "Today", short: "Today", icon: "home" },
+  { key: "news", label: "Smart News", short: "News", icon: "news" },
+  { key: "inbox", label: "Email Vault", short: "Inbox", icon: "mail" },
+  { key: "queries", label: "Queries", short: "Search", icon: "search" },
+  { key: "companion", label: "AI Companion", short: "AI", icon: "bot" },
+  { key: "alerts", label: "Alerts & Reminders", short: "Alerts", icon: "bell" },
+  { key: "services", label: "Services", short: "Services", icon: "grid" },
+  { key: "habits", label: "Rituals & Notes", short: "Rituals", icon: "check" },
+  { key: "insights", label: "Insights", short: "Insights", icon: "chart" },
+  { key: "settings", label: "Settings", short: "Settings", icon: "gear" },
+];
+
+const BOTTOM_KEYS = ["today", "news", "inbox", "companion", "alerts"];
+
+const ICONS = {
+  home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>`,
+  news: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>`,
+  mail: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+  bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01M9 17h6"/></svg>`,
+  bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+  grid: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>`,
+  chart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>`,
+  gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.16.07.33.1.51.1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  unlock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
+  moon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>`,
+  menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>`,
+};
+
+let state = loadState();
+let activeTab = "today";
+let vaultUnlocked = false;
+let quoteIndex = new Date().getDate() % DAILY_QUOTES.length;
+let toastTimer = null;
+
+// Focus timer runtime state
+let timer = {
+  category: "work",
+  targetMinutes: 25,
+  remainingSec: 25 * 60,
+  running: false,
+  intervalId: null,
+};
+
+// Live news & weather state
+let weatherState = { loading: false, error: null, data: null, updatedAt: null };
+let newsState = { loading: false, error: null, items: [], query: "India technology", category: "all", updatedAt: null };
+let emailFilter = "all";
+let emailSearch = "";
+let selectedEmailId = null;
+let globalQuery = "";
+let calcExpr = "";
+let unitValue = "10";
+let unitMode = "km_to_mi";
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function catLabel(key) {
+  return CATEGORIES.find((c) => c.key === key)?.label || key;
+}
+
+function emailCatLabel(key) {
+  return EMAIL_CATEGORIES.find((c) => c.key === key)?.label || key;
+}
+
+function pendingAlertsCount() {
+  return state.events.filter((e) => !e.choice).length;
+}
+
+function formatTimer(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function formatTimeAgo(ts) {
+  if (!ts) return "";
+  const diff = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diff < 60) return "Just now";
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function applyTheme() {
+  document.documentElement.setAttribute("data-theme", state.profile.themeMode || "dark");
+}
+
+function showToast(msg, actionLabel = null, onAction = null) {
+  const el = document.getElementById("toast");
+  if (!el) return;
+  el.innerHTML = `<span>${esc(msg)}</span>${actionLabel ? `<button class="btn btn-sm" id="toast-action">${esc(actionLabel)}</button>` : ""}`;
+  el.classList.remove("hidden");
+  if (actionLabel && onAction) {
+    document.getElementById("toast-action").onclick = () => {
+      onAction();
+      el.classList.add("hidden");
+    };
+  }
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+function persistAndRender() {
+  saveState(state);
+  render();
+}
+
+function updateNetworkStatus() {
+  const pill = document.getElementById("net-pill");
+  if (!pill) return;
+  const online = navigator.onLine;
+  pill.innerHTML = `<span class="status-dot ${online ? "" : "offline"}"></span><span>${online ? "Online" : "Offline"}</span>`;
+}
+
+function openTab(key) {
+  activeTab = key;
+  document.getElementById("sidebar")?.classList.remove("open");
+  document.getElementById("drawer-backdrop")?.classList.remove("open");
+  if (key === "news" && !newsState.items.length && navigator.onLine && !newsState.loading) {
+    fetchLiveWeather();
+    fetchLiveNews();
+  }
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* ---------- Live Online Features (Weather + News) ---------- */
+function wmoCondition(code) {
+  if (code === 0) return "Clear sky";
+  if ([1, 2, 3].includes(code)) return "Partly cloudy";
+  if ([45, 48].includes(code)) return "Foggy";
+  if ([51, 53, 55, 61, 63, 65, 80, 81, 82].includes(code)) return "Rain";
+  if ([71, 73, 75, 85, 86].includes(code)) return "Snow";
+  if ([95, 96, 99].includes(code)) return "Thunderstorm";
+  return "Variable";
+}
+
+async function fetchLiveWeather(cityOverride = null) {
+  if (!navigator.onLine) {
+    weatherState = { loading: false, error: "You are offline. Live weather requires internet.", data: weatherState.data, updatedAt: weatherState.updatedAt };
+    render();
+    return;
+  }
+  weatherState.loading = true;
+  weatherState.error = null;
+  render();
+  try {
+    let lat = state.profile.latitude ?? 12.9716;
+    let lon = state.profile.longitude ?? 77.5946;
+    let city = cityOverride || state.profile.city || "Bengaluru";
+
+    if (cityOverride) {
+      const geoRes = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityOverride)}&count=1&language=en&format=json`);
+      const geo = await geoRes.json();
+      if (geo.results?.length) {
+        const g = geo.results[0];
+        lat = g.latitude;
+        lon = g.longitude;
+        city = g.name;
+        state.profile.city = g.name;
+        state.profile.country = g.country || "";
+        state.profile.latitude = lat;
+        state.profile.longitude = lon;
+        saveState(state);
+      }
+    }
+
+    const res = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m`
+    );
+    const json = await res.json();
+    const cur = json.current;
+    weatherState = {
+      loading: false,
+      error: null,
+      updatedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      data: {
+        city,
+        temp: Math.round(cur.temperature_2m),
+        feelsLike: Math.round(cur.apparent_temperature),
+        humidity: cur.relative_humidity_2m,
+        wind: Math.round(cur.wind_speed_10m),
+        condition: wmoCondition(cur.weather_code),
+      },
+    };
+  } catch (err) {
+    weatherState = { loading: false, error: "Could not load live weather right now.", data: weatherState.data, updatedAt: weatherState.updatedAt };
+  }
+  render();
+}
+
+async function fetchLiveNews(customQuery = null) {
+  if (customQuery !== null) newsState.query = customQuery.trim() || state.profile.city || "world";
+  if (!navigator.onLine) {
+    newsState.loading = false;
+    newsState.error = "You are offline. Live news generation requires internet — your Saved News tab still works offline.";
+    render();
+    return;
+  }
+  newsState.loading = true;
+  newsState.error = null;
+  render();
+  try {
+    const q = newsState.query || `${state.profile.city || "India"} news`;
+    const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`;
+    const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+    const res = await fetch(apiUrl);
+    if (!res.ok) throw new Error("Feed unavailable");
+    const json = await res.json();
+    if (json.status !== "ok" || !Array.isArray(json.items)) throw new Error("Invalid feed");
+    newsState.items = json.items.slice(0, 15).map((item) => ({
+      id: item.guid || item.link || uid(),
+      title: String(item.title || "Untitled").replace(/\s+-\s+[^-]+$/, ""),
+      source: item.author || (String(item.title || "").split(" - ").pop() || "News Desk"),
+      url: item.link,
+      publishedAt: item.pubDate ? new Date(item.pubDate).toLocaleString() : "Recent",
+      summary: String(item.description || "").replace(/<[^>]+>/g, "").trim().slice(0, 260),
+      category: q.toLowerCase().includes("tech") ? "technology" : q.toLowerCase().includes("sport") ? "sports" : "local",
+    }));
+    newsState.updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    newsState.loading = false;
+  } catch (err) {
+    newsState.loading = false;
+    newsState.error = "Unable to fetch live news feeds right now. Try another search or view your Saved News offline.";
+  }
+  render();
+}
+
+/* ---------- Companion Local Intelligence ---------- */
+function buildCompanionReply(question) {
+  const q = question.toLowerCase();
+  const ins = buildInsights(state);
+  const unreadEmails = state.emails.filter((e) => !e.read);
+  const urgentEmails = state.emails.filter((e) => e.priorityLevel === "critical" || e.priorityLevel === "high");
+  const spamEmails = state.emails.filter((e) => e.verdict === "fake_spam");
+  const pending = state.events.filter((e) => !e.choice);
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const todayMin = state.sessions.filter((s) => s.createdAt >= todayStart.getTime()).reduce((a, b) => a + b.minutes, 0);
+  const todayHabits = state.habits.filter((h) => h.createdAt >= todayStart.getTime()).length;
+
+  if (q.includes("email") || q.includes("inbox") || q.includes("spam") || q.includes("mail")) {
+    return `Email Vault snapshot (on-device):\n• Total messages: ${state.emails.length} (${unreadEmails.length} unread)\n• High/Critical priority: ${urgentEmails.length}\n• Flagged spam/phishing: ${spamEmails.length}\n\n${urgentEmails.length ? `Top item: "${urgentEmails[0].subject}" from ${urgentEmails[0].sender} (${emailCatLabel(urgentEmails[0].categoryKey)}).` : "No urgent emails right now."}`;
+  }
+  if (q.includes("alert") || q.includes("reminder") || q.includes("pending")) {
+    return `Alerts & Reminders:\n• Enabled reminders: ${state.reminders.filter((r) => r.enabled).length} / ${state.reminders.length}\n• Pending alerts: ${pending.length}\n• Adherence rate: ${ins.adherencePct}%\n\n${state.reminders.slice(0, 3).map((r) => `• ${r.time} — ${r.title} (${r.tier})`).join("\n")}`;
+  }
+  if (q.includes("focus") || q.includes("session") || q.includes("insight") || q.includes("habit") || q.includes("today") || q.includes("summary")) {
+    return `Here is your live workspace summary:\n• Focus logged today: ${todayMin} min (${ins.totalMinutes} min total)\n• Habits logged today: ${todayHabits} (${state.habits.length} total)\n• Saved notes: ${state.notes.length}\n• Saved news articles: ${state.savedNews.length}\n• Pending alerts: ${pending.length}\n• Unread emails: ${unreadEmails.length}`;
+  }
+  if (q.includes("news") || q.includes("weather")) {
+    return weatherState.data
+      ? `Latest cached weather for ${weatherState.data.city}: ${weatherState.data.temp}°C (${weatherState.data.condition}), humidity ${weatherState.data.humidity}%. You have ${state.savedNews.length} bookmarked news articles available offline.`
+      : `You have ${state.savedNews.length} bookmarked news articles available offline. Open Smart News while online to fetch live weather and publisher feeds.`;
+  }
+  return `I'm running completely offline inside your browser using your live Day-2-Dech data:\n• ${todayMin} min focused today\n• ${state.reminders.filter((r) => r.enabled).length} active reminders (${pending.length} pending alerts)\n• ${state.emails.length} emails analyzed (${unreadEmails.length} unread, ${spamEmails.length} spam)\n• ${state.notes.length} notes & ${state.savedNews.length} saved articles\n\nTry asking: "summarize my day", "email status", "pending alerts", or "weather".`;
+}
+
+/* ---------- Screen Renderers ---------- */
+function renderToday() {
+  const quote = DAILY_QUOTES[quoteIndex % DAILY_QUOTES.length];
+  const isFav = state.profile.favoriteQuoteIds.includes(quote.id);
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  const todayMin = state.sessions.filter((s) => s.createdAt >= todayStart.getTime()).reduce((a, b) => a + b.minutes, 0);
+  const todayHabits = state.habits.filter((h) => h.createdAt >= todayStart.getTime()).length;
+  const pending = pendingAlertsCount();
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const pct = Math.min(100, Math.round(((timer.targetMinutes * 60 - timer.remainingSec) / (timer.targetMinutes * 60)) * 100));
+
+  return `
+    <div class="hero-card">
+      <p class="eyebrow">One Life, One Ecosystem</p>
+      <h1 class="hero-heading">${greeting}, ${esc(state.profile.displayName)}</h1>
+      <p class="card-sub">Offline-first personal workspace. Only live Smart News and online Email analysis need internet.</p>
+      ${state.profile.dailyQuoteEnabled ? `
+        <div class="quote-box" style="margin-top:16px">
+          <p class="quote-text">“${esc(quote.text)}”</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <span class="quote-author">— ${esc(quote.author)}</span>
+            <div class="btn-row">
+              <button class="btn btn-sm" data-action="shuffle-quote">Shuffle</button>
+              <button class="btn btn-sm" data-action="fav-quote">${isFav ? "Saved ★" : "Favorite ☆"}</button>
+              <button class="btn btn-sm" data-action="note-quote">Save to Notes</button>
+            </div>
+          </div>
+        </div>` : ""}
+    </div>
+
+    <div class="grid grid-4" style="margin-bottom:16px">
+      <div class="card card-tight"><div class="kpi-label">Focus Today</div><div class="kpi-value">${todayMin}m</div><div class="card-sub">${state.sessions.length} total sessions</div></div>
+      <div class="card card-tight"><div class="kpi-label">Habits Logged</div><div class="kpi-value">${todayHabits}</div><div class="card-sub">${state.habits.length} all time</div></div>
+      <div class="card card-tight"><div class="kpi-label">Pending Alerts</div><div class="kpi-value" style="color:${pending ? "var(--red)" : "var(--green)"}">${pending}</div><div class="card-sub">${state.reminders.filter((r) => r.enabled).length} active reminders</div></div>
+      <div class="card card-tight"><div class="kpi-label">Unread Emails</div><div class="kpi-value">${state.emails.filter((e) => !e.read).length}</div><div class="card-sub">${state.emails.filter((e) => e.verdict === "fake_spam").length} spam flagged</div></div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div><h2 class="card-title">Focus Timer</h2><p class="card-sub">Log deep work sessions straight to local storage.</p></div>
+          <span class="badge badge-blue">${esc(catLabel(timer.category))}</span>
+        </div>
+        <div class="chips" style="margin-bottom:10px">
+          ${CATEGORIES.map((c) => `<button class="chip ${timer.category === c.key ? "active" : ""}" data-timer-cat="${c.key}">${esc(c.label)}</button>`).join("")}
+        </div>
+        <div class="chips" style="justify-content:center;margin-top:8px">
+          ${[15, 25, 45, 60].map((m) => `<button class="chip ${timer.targetMinutes === m ? "active" : ""}" data-timer-min="${m}">${m} min</button>`).join("")}
+        </div>
+        <div class="timer-display" id="timer-display">${formatTimer(timer.remainingSec)}</div>
+        <div class="progress-track"><div class="progress-fill" id="timer-progress" style="width:${pct}%"></div></div>
+        <div class="btn-row" style="justify-content:center">
+          <button class="btn btn-primary" data-action="timer-toggle">${timer.running ? "Pause" : "Start Focus"}</button>
+          <button class="btn" data-action="timer-complete">Finish & Log</button>
+          <button class="btn" data-action="timer-reset">Reset</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div><h2 class="card-title">Quick Ritual Check-in</h2><p class="card-sub">Tap a category to record a completed habit instantly.</p></div>
+        </div>
+        <div class="grid grid-2" style="gap:10px">
+          ${CATEGORIES.map((c) => `<button class="btn" style="justify-content:flex-start" data-quick-habit="${c.key}"><span style="width:10px;height:10px;border-radius:50%;background:${c.color};display:inline-block"></span>${esc(c.label)}</button>`).join("")}
+        </div>
+        <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:14px">
+          <div class="card-sub" style="margin-bottom:8px;font-weight:600">Recent Sessions</div>
+          <div class="list">
+            ${state.sessions.slice(0, 3).map((s) => `<div class="list-item" style="padding:9px 12px"><div class="list-main"><div class="list-title" style="font-size:0.86rem">${esc(catLabel(s.category))}</div><div class="list-meta">${formatTimeAgo(s.createdAt)}</div></div><span class="badge badge-teal">${s.minutes}m</span></div>`).join("") || `<div class="empty-state">No sessions logged yet.</div>`}
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderNews() {
+  const w = weatherState.data;
+  return `
+    <div class="grid grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-header">
+          <div><h2 class="card-title">Live Weather</h2><p class="card-sub">${w ? `${esc(w.city)} • Updated ${esc(weatherState.updatedAt)}` : "Powered by Open-Meteo (online feature)"}</p></div>
+          <button class="btn btn-sm" data-action="refresh-weather">${weatherState.loading ? "Loading…" : "Refresh"}</button>
+        </div>
+        ${weatherState.error ? `<div class="badge badge-amber" style="margin-bottom:10px">${esc(weatherState.error)}</div>` : ""}
+        ${w ? `<div style="display:flex;align-items:baseline;gap:14px;margin-bottom:10px">
+          <div style="font-size:2.4rem;font-weight:800">${w.temp}°C</div>
+          <div><div style="font-weight:600">${esc(w.condition)}</div><div class="card-sub">Feels like ${w.feelsLike}°C • Humidity ${w.humidity}% • Wind ${w.wind} km/h</div></div>
+        </div>` : `<div class="card-sub" style="margin-bottom:10px">Tap Refresh while online to load real-time local weather.</div>`}
+        <form id="city-form" style="display:flex;gap:8px;margin-top:8px">
+          <input class="input" name="city" placeholder="Change city (e.g. Chennai, London)" value="${esc(state.profile.city)}" />
+          <button class="btn btn-primary" type="submit">Set</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div><h2 class="card-title">Live News Generator</h2><p class="card-sub">Requires internet. Bookmarked stories stay readable offline.</p></div>
+          <span class="badge ${navigator.onLine ? "badge-green" : "badge-amber"}">${navigator.onLine ? "Online" : "Offline"}</span>
+        </div>
+        <form id="news-form" style="display:flex;gap:8px;margin-bottom:10px">
+          <input class="input" name="q" placeholder="Search topic or city…" value="${esc(newsState.query)}" />
+          <button class="btn btn-primary" type="submit">${newsState.loading ? "Fetching…" : "Generate"}</button>
+        </form>
+        <div class="chips">
+          ${["India breaking news", "Technology AI", "Business finance", "Sports", "Health science", state.profile.city || "Local news"].map((q) => `<button class="chip" data-news-preset="${esc(q)}">${esc(q)}</button>`).join("")}
+        </div>
+      </div>
+    </div>
+
+    ${newsState.error ? `<div class="card" style="margin-bottom:16px;border-color:rgba(245,158,11,0.4)"><div class="badge badge-amber">${esc(newsState.error)}</div></div>` : ""}
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header">
+        <div><h2 class="card-title">Live Headlines (${newsState.items.length})</h2><p class="card-sub">${newsState.updatedAt ? `Updated ${esc(newsState.updatedAt)}` : "Generate a feed above to fetch live stories"}</p></div>
+      </div>
+      <div class="list">
+        ${newsState.items.map((item) => {
+          const saved = state.savedNews.some((s) => s.url === item.url && s.title === item.title);
+          return `<div class="list-item">
+            <div class="list-main">
+              <div class="list-title"><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a></div>
+              <div class="list-meta">${esc(item.source)} • ${esc(item.publishedAt)}</div>
+              ${item.summary ? `<div class="list-meta" style="margin-top:4px">${esc(item.summary)}</div>` : ""}
+            </div>
+            <button class="btn btn-sm ${saved ? "" : "btn-primary"}" data-save-news="${esc(item.id)}" ${saved ? "disabled" : ""}>${saved ? "Saved" : "Save"}</button>
+          </div>`;
+        }).join("") || `<div class="empty-state">${newsState.loading ? "Fetching live publisher headlines…" : "Tap Generate to fetch live news stories."}</div>`}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div><h2 class="card-title">Saved News (Offline Ready • ${state.savedNews.length})</h2><p class="card-sub">Always available on your device without internet.</p></div></div>
+      <div class="list">
+        ${state.savedNews.map((n) => `<div class="list-item">
+          <div class="list-main">
+            <div class="list-title">${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title)}</div>
+            <div class="list-meta">${esc(n.source)} • ${esc(n.publishedAt || "")}</div>
+            ${n.summary ? `<div class="list-meta" style="margin-top:4px">${esc(n.summary)}</div>` : ""}
+          </div>
+          <button class="btn btn-sm btn-danger" data-del-saved-news="${esc(n.id)}">Remove</button>
+        </div>`).join("") || `<div class="empty-state">Bookmark any headline above to keep it offline.</div>`}
+      </div>
+    </div>`;
+}
+
+function renderInbox() {
+  if (!vaultUnlocked) {
+    return `
+      <div class="card pin-card">
+        <div style="width:52px;height:52px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border);display:grid;place-items:center;margin:0 auto 14px">${ICONS.lock}</div>
+        <h2 class="card-title" style="font-size:1.25rem">Email Vault Locked</h2>
+        <p class="card-sub" style="margin-bottom:18px">Enter your privacy PIN to view and analyze emails.<br/>Default PIN: <span class="mono">1234</span> (changeable in Settings).</p>
+        <form id="pin-form">
+          <input class="input mono" type="password" name="pin" maxlength="8" placeholder="Enter PIN" style="text-align:center;font-size:1.2rem;letter-spacing:0.25em;margin-bottom:12px" autofocus />
+          <button class="btn btn-primary" type="submit" style="width:100%">Unlock Email Vault</button>
+        </form>
+      </div>`;
+  }
+
+  const filtered = state.emails.filter((e) => {
+    const matchCat = emailFilter === "all" || (emailFilter === "spam" ? e.verdict === "fake_spam" : emailFilter === "unread" ? !e.read : e.categoryKey === emailFilter);
+    const q = emailSearch.trim().toLowerCase();
+    const matchQ = !q || `${e.sender} ${e.subject} ${e.body} ${e.categoryKey}`.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+  const selected = state.emails.find((e) => e.id === selectedEmailId) || null;
+  const verdictBadge = (v) => v === "fake_spam" ? `<span class="badge badge-red">Spam / Fake</span>` : v === "suspicious" ? `<span class="badge badge-amber">Suspicious</span>` : `<span class="badge badge-green">Verified</span>`;
+
+  return `
+    <div class="grid grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <div class="card-header">
+          <div><h2 class="card-title">Analyze & Categorize Email</h2><p class="card-sub">23-category classifier, phishing & priority scoring engine.</p></div>
+          <button class="btn btn-sm" data-action="lock-vault">Lock Vault</button>
+        </div>
+        <form id="email-form">
+          <div class="field"><label class="label">Sender Email</label><input class="input" name="sender" placeholder="e.g. alerts@bank.com" required /></div>
+          <div class="field"><label class="label">Subject</label><input class="input" name="subject" placeholder="Email subject line" required /></div>
+          <div class="field"><label class="label">Message Body</label><textarea class="textarea" name="body" placeholder="Paste email content to classify, detect spam/urgency, and generate action summary…" required></textarea></div>
+          <div class="btn-row">
+            <button class="btn btn-primary" type="submit">Analyze & Save</button>
+            <span class="badge ${navigator.onLine ? "badge-green" : "badge-amber"}">${navigator.onLine ? "Full Engine Ready" : "Local Rules Active"}</span>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><div><h2 class="card-title">Custom Rules (${state.emailRules.length})</h2><p class="card-sub">Auto-route matching emails into your chosen category.</p></div></div>
+        <form id="rule-form" style="display:grid;gap:8px;margin-bottom:12px">
+          <input class="input" name="keyword" placeholder="Keyword (e.g. swiggy, payroll, github)" required />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <select class="select" name="matchField"><option value="any">Match: Any</option><option value="sender">Sender</option><option value="subject">Subject</option></select>
+            <select class="select" name="targetCategory">${EMAIL_CATEGORIES.map((c) => `<option value="${c.key}">${esc(c.label)}</option>`).join("")}</select>
+          </div>
+          <button class="btn" type="submit">Add Rule</button>
+        </form>
+        <div class="list">
+          ${state.emailRules.map((r) => `<div class="list-item" style="padding:8px 12px"><div class="list-main"><div class="list-meta"><strong>${esc(r.keyword)}</strong> (${r.matchField}) → <span class="badge badge-blue">${esc(emailCatLabel(r.targetCategory))}</span></div></div><button class="btn btn-sm btn-danger" data-del-rule="${esc(r.id)}">✕</button></div>`).join("") || `<div class="card-sub">No custom rules yet.</div>`}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header" style="flex-wrap:wrap">
+        <div><h2 class="card-title">Vault Inbox (${filtered.length}/${state.emails.length})</h2></div>
+        <input class="input" id="email-search" placeholder="Search sender, subject, body…" value="${esc(emailSearch)}" style="max-width:260px" />
+      </div>
+      <div class="chips" style="margin-bottom:14px">
+        ${[["all", "All"], ["unread", "Unread"], ["spam", "Spam"], ["security", "Security"], ["bills", "Bills"], ["work", "Work"], ["finance", "Finance"], ["promotions", "Promotions"]].map(([k, l]) => `<button class="chip ${emailFilter === k ? "active" : ""}" data-email-filter="${k}">${l}</button>`).join("")}
+      </div>
+
+      ${selected ? `
+        <div class="card card-tight" style="margin-bottom:14px;background:var(--bg-elev);border-color:var(--border-strong)">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">${esc(selected.subject)}</h3>
+              <div class="card-sub">From: ${esc(selected.sender)} • ${esc(selected.receivedAt || "")}</div>
+            </div>
+            <button class="btn btn-sm" data-action="close-email">Close</button>
+          </div>
+          <div class="btn-row" style="margin-bottom:10px">
+            ${verdictBadge(selected.verdict)}
+            <span class="badge badge-blue">${esc(emailCatLabel(selected.categoryKey))}</span>
+            <span class="badge">Priority: ${esc(selected.priority)}</span>
+            <span class="badge">Trust: ${selected.trustScore}%</span>
+            <span class="badge">Importance: ${selected.importanceScore}%</span>
+            <span class="badge">Engine: ${esc(selected.analysisEngine)}</span>
+          </div>
+          <div class="card-sub" style="margin-bottom:6px"><strong>Summary:</strong> ${esc(selected.summary)}</div>
+          <div class="card-sub" style="margin-bottom:6px"><strong>Recommended Action:</strong> ${esc(selected.recommendedAction)} (~${selected.estimatedMinutes}m)</div>
+          ${selected.spamSignals?.length ? `<div class="card-sub" style="color:var(--red);margin-bottom:6px"><strong>Spam Signals:</strong> ${esc(selected.spamSignals.join(", "))}</div>` : ""}
+          ${selected.urgentSignals?.length ? `<div class="card-sub" style="color:var(--amber);margin-bottom:6px"><strong>Urgent Signals:</strong> ${esc(selected.urgentSignals.join(", "))}</div>` : ""}
+          <p style="font-size:0.9rem;line-height:1.55;white-space:pre-wrap;border-top:1px solid var(--border);padding-top:10px">${esc(selected.body)}</p>
+          <div class="btn-row" style="margin-top:10px">
+            <select class="select" id="reclassify-select" style="max-width:210px">
+              ${EMAIL_CATEGORIES.map((c) => `<option value="${c.key}" ${c.key === selected.categoryKey ? "selected" : ""}>${esc(c.label)}</option>`).join("")}
+            </select>
+            <button class="btn btn-sm" data-reclassify="${esc(selected.id)}">Update & Learn Domain</button>
+            <button class="btn btn-sm btn-danger" data-del-email="${esc(selected.id)}">Delete</button>
+          </div>
+        </div>` : ""}
+
+      <div class="list">
+        ${filtered.map((e) => `<div class="list-item ${e.read ? "" : "unread"}">
+          <div class="list-main" style="cursor:pointer" data-open-email="${esc(e.id)}">
+            <div class="list-title">${esc(e.subject)}</div>
+            <div class="list-meta">${esc(e.sender)} • ${esc(e.receivedAt || "")}</div>
+            <div class="btn-row" style="margin-top:6px">${verdictBadge(e.verdict)}<span class="badge badge-blue">${esc(emailCatLabel(e.categoryKey))}</span><span class="badge">Trust ${e.trustScore}%</span></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" data-toggle-read="${esc(e.id)}">${e.read ? "Unread" : "Read"}</button>
+            <button class="btn btn-sm btn-danger" data-del-email="${esc(e.id)}">Delete</button>
+          </div>
+        </div>`).join("") || `<div class="empty-state">No emails match this filter.</div>`}
+      </div>
+    </div>`;
+}
+
+function renderQueries() {
+  const q = globalQuery.trim().toLowerCase();
+  const match = (str) => !q || String(str || "").toLowerCase().includes(q);
+  const notes = state.notes.filter((n) => match(n.body) || match(n.category));
+  const rems = state.reminders.filter((r) => match(r.title) || match(r.category));
+  const emails = state.emails.filter((e) => match(e.subject) || match(e.sender) || match(e.body));
+  const news = state.savedNews.filter((n) => match(n.title) || match(n.summary));
+
+  return `
+    <div class="card" style="margin-bottom:16px">
+      <h2 class="card-title">Universal Local Search</h2>
+      <p class="card-sub" style="margin-bottom:12px">Instantly search notes, reminders, emails, and saved news — 100% offline.</p>
+      <input class="input" id="global-query-input" placeholder="Search across your entire workspace…" value="${esc(globalQuery)}" />
+    </div>
+    <div class="grid grid-2">
+      <div class="card"><h3 class="card-title" style="margin-bottom:10px">Notes (${notes.length})</h3><div class="list">${notes.slice(0, 6).map((n) => `<div class="list-item"><div class="list-main"><div class="list-meta">${esc(n.body)}</div><span class="badge" style="margin-top:6px">${esc(catLabel(n.category))}</span></div></div>`).join("") || `<div class="empty-state">No matching notes.</div>`}</div></div>
+      <div class="card"><h3 class="card-title" style="margin-bottom:10px">Reminders (${rems.length})</h3><div class="list">${rems.slice(0, 6).map((r) => `<div class="list-item"><div class="list-main"><div class="list-title">${esc(r.title)}</div><div class="list-meta">${esc(r.time)} • ${esc(r.tier)}</div></div></div>`).join("") || `<div class="empty-state">No matching reminders.</div>`}</div></div>
+      <div class="card"><h3 class="card-title" style="margin-bottom:10px">Emails (${emails.length})</h3><div class="list">${emails.slice(0, 6).map((e) => `<div class="list-item"><div class="list-main"><div class="list-title">${esc(e.subject)}</div><div class="list-meta">${esc(e.sender)} • ${esc(emailCatLabel(e.categoryKey))}</div></div></div>`).join("") || `<div class="empty-state">No matching emails.</div>`}</div></div>
+      <div class="card"><h3 class="card-title" style="margin-bottom:10px">Saved News (${news.length})</h3><div class="list">${news.slice(0, 6).map((n) => `<div class="list-item"><div class="list-main"><div class="list-title">${esc(n.title)}</div><div class="list-meta">${esc(n.source)}</div></div></div>`).join("") || `<div class="empty-state">No matching saved news.</div>`}</div></div>
+    </div>`;
+}
+
+function renderCompanion() {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div><h2 class="card-title">Day-2-Dech Companion</h2><p class="card-sub">Workspace-aware local assistant powered by your live on-device data.</p></div>
+        <button class="btn btn-sm" data-action="clear-chat">Clear Chat</button>
+      </div>
+      <div class="chat-log" id="chat-log">
+        ${state.companionMessages.map((m) => `<div class="msg ${m.role === "user" ? "msg-user" : "msg-assistant"}">${esc(m.text)}</div>`).join("")}
+      </div>
+      <div class="chips" style="margin-bottom:10px">
+        ${["Summarize my day", "Email status", "Pending alerts", "Weather update"].map((p) => `<button class="chip" data-chat-prompt="${esc(p)}">${esc(p)}</button>`).join("")}
+      </div>
+      <form id="chat-form" style="display:flex;gap:8px">
+        <input class="input" name="msg" placeholder="Ask about your focus time, reminders, emails…" required />
+        <button class="btn btn-primary" type="submit">Send</button>
+      </form>
+    </div>`;
+}
+
+function renderAlerts() {
+  const pending = state.events.filter((e) => !e.choice);
+  const resolved = state.events.filter((e) => Boolean(e.choice));
+  return `
+    <div class="grid grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px">Add Reminder</h2>
+        <form id="reminder-form">
+          <div class="field"><label class="label">Title</label><input class="input" name="title" placeholder="e.g. Take evening medication" required /></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+            <div class="field"><label class="label">Category</label><select class="select" name="category">${CATEGORIES.map((c) => `<option value="${c.key}">${esc(c.label)}</option>`).join("")}</select></div>
+            <div class="field"><label class="label">Tier</label><select class="select" name="tier"><option value="critical">Critical</option><option value="important" selected>Important</option><option value="routine">Routine</option></select></div>
+            <div class="field"><label class="label">Time</label><input class="input" type="time" name="time" value="09:00" /></div>
+          </div>
+          <button class="btn btn-primary" type="submit">Create Reminder</button>
+        </form>
+      </div>
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px">Trusted Contacts (${state.contacts.length})</h2>
+        <form id="contact-form" style="display:grid;gap:8px;margin-bottom:12px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <input class="input" name="name" placeholder="Name" required />
+            <input class="input" name="relation" placeholder="Relation (Family/Doctor)" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <input class="input" name="email" type="email" placeholder="Email" required />
+            <input class="input" name="phone" placeholder="Phone (optional)" />
+          </div>
+          <button class="btn" type="submit">Add Contact</button>
+        </form>
+        <div class="list">
+          ${state.contacts.map((c) => `<div class="list-item" style="padding:9px 12px"><div class="list-main"><div class="list-title" style="font-size:0.88rem">${esc(c.name)} <span class="badge">${esc(c.relation)}</span></div><div class="list-meta">${esc(c.email)}${c.phone ? ` • ${esc(c.phone)}` : ""}</div></div><button class="btn btn-sm btn-danger" data-del-contact="${esc(c.id)}">Remove</button></div>`).join("")}
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div><h2 class="card-title">Active Escalating Alerts (${pending.length})</h2><p class="card-sub">Resolve, snooze, or escalate pending reminder events.</p></div></div>
+      <div class="list">
+        ${pending.map((e) => `<div class="list-item ${e.tier}">
+          <div class="list-main">
+            <div class="list-title">${esc(e.title)}</div>
+            <div class="list-meta">${esc(catLabel(e.category))} • Tier: ${esc(e.tier)} • Escalation L${e.escalationLevel} • ${formatTimeAgo(e.createdAt)}</div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm btn-primary" data-resolve-event="${esc(e.id)}" data-choice="done">Done</button>
+            <button class="btn btn-sm" data-resolve-event="${esc(e.id)}" data-choice="snoozed">Snooze</button>
+            <button class="btn btn-sm btn-danger" data-escalate-event="${esc(e.id)}">Escalate</button>
+          </div>
+        </div>`).join("") || `<div class="empty-state">All clear — no pending alerts.</div>`}
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title" style="margin-bottom:12px">Your Reminders (${state.reminders.length})</h2>
+      <div class="list">
+        ${state.reminders.map((r) => `<div class="list-item ${r.tier}">
+          <div class="list-main">
+            <div class="list-title">${esc(r.title)}</div>
+            <div class="list-meta">${esc(r.time)} • ${esc(catLabel(r.category))} • <span class="badge ${r.tier === "critical" ? "badge-red" : r.tier === "important" ? "badge-amber" : ""}">${esc(r.tier)}</span></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-sm" data-trigger-rem="${esc(r.id)}">Test Alert</button>
+            <button class="btn btn-sm" data-toggle-rem="${esc(r.id)}">${r.enabled ? "Enabled" : "Paused"}</button>
+            <button class="btn btn-sm btn-danger" data-del-rem="${esc(r.id)}">Delete</button>
+          </div>
+        </div>`).join("") || `<div class="empty-state">No reminders yet.</div>`}
+      </div>
+      ${resolved.length ? `<div style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px"><div class="card-sub" style="font-weight:600;margin-bottom:8px">Recent History</div><div class="list">${resolved.slice(0, 5).map((e) => `<div class="list-item" style="padding:8px 12px"><div class="list-meta"><strong>${esc(e.title)}</strong> — ${esc(e.choice)} (${formatTimeAgo(e.resolvedAt || e.createdAt)})</div></div>`).join("")}</div></div>` : ""}
+    </div>`;
+}
+
+function renderServices() {
+  const num = parseFloat(unitValue) || 0;
+  const converted = unitMode === "km_to_mi" ? `${(num * 0.621371).toFixed(2)} mi`
+    : unitMode === "c_to_f" ? `${(num * 9 / 5 + 32).toFixed(1)} °F`
+    : `${(num * 2.20462).toFixed(2)} lb`;
+  let calcResult = "";
+  if (calcExpr.trim()) {
+    const safe = calcExpr.replace(/[^0-9+\-*/(). ]/g, "");
+    try {
+      calcResult = safe ? String(Function(`"use strict"; return (${safe})`)()) : "";
+    } catch { calcResult = "Invalid expression"; }
+  }
+
+  return `
+    <div class="grid grid-2">
+      <div class="card">
+        <h2 class="card-title">Quick Calculator</h2>
+        <p class="card-sub" style="margin-bottom:10px">100% offline arithmetic helper.</p>
+        <input class="input mono" id="calc-input" placeholder="e.g. (1250 * 0.18) + 45" value="${esc(calcExpr)}" />
+        <div style="margin-top:12px;font-size:1.4rem;font-weight:700" class="mono" id="calc-out">${esc(calcResult || "—")}</div>
+      </div>
+      <div class="card">
+        <h2 class="card-title">Unit Converter</h2>
+        <p class="card-sub" style="margin-bottom:10px">Instant offline conversions.</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <input class="input mono" id="unit-input" type="number" value="${esc(unitValue)}" />
+          <select class="select" id="unit-mode">
+            <option value="km_to_mi" ${unitMode === "km_to_mi" ? "selected" : ""}>km → miles</option>
+            <option value="c_to_f" ${unitMode === "c_to_f" ? "selected" : ""}>°C → °F</option>
+            <option value="kg_to_lb" ${unitMode === "kg_to_lb" ? "selected" : ""}>kg → lb</option>
+          </select>
+        </div>
+        <div style="margin-top:12px;font-size:1.4rem;font-weight:700" class="mono" id="unit-out">${esc(converted)}</div>
+      </div>
+      <div class="card">
+        <h2 class="card-title">Emergency & Essential Numbers</h2>
+        <p class="card-sub" style="margin-bottom:10px">Offline reference card (India defaults).</p>
+        <div class="list">
+          <div class="list-item"><span>Emergency (All-in-One)</span><strong class="mono">112</strong></div>
+          <div class="list-item"><span>Ambulance</span><strong class="mono">108</strong></div>
+          <div class="list-item"><span>Police</span><strong class="mono">100</strong></div>
+          <div class="list-item"><span>Fire</span><strong class="mono">101</strong></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="card-title">Quick Shortcuts</h2>
+        <p class="card-sub" style="margin-bottom:10px">Jump directly to your workspaces.</p>
+        <div class="btn-row">
+          <button class="btn" data-nav="today">Focus Timer</button>
+          <button class="btn" data-nav="inbox">Email Vault</button>
+          <button class="btn" data-nav="news">Smart News</button>
+          <button class="btn" data-nav="alerts">Alerts</button>
+          <button class="btn" data-nav="habits">Notes</button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderHabits() {
+  return `
+    <div class="grid grid-2">
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px">Add Note</h2>
+        <form id="note-form">
+          <div class="field"><label class="label">Category</label><select class="select" name="category">${CATEGORIES.map((c) => `<option value="${c.key}">${esc(c.label)}</option>`).join("")}</select></div>
+          <div class="field"><label class="label">Note</label><textarea class="textarea" name="body" placeholder="Capture a thought, plan, or takeaway…" required></textarea></div>
+          <button class="btn btn-primary" type="submit">Save Note</button>
+        </form>
+        <div class="list" style="margin-top:16px">
+          ${state.notes.map((n) => `<div class="list-item"><div class="list-main"><div class="list-meta" style="color:var(--text);white-space:pre-wrap">${esc(n.body)}</div><div class="list-meta" style="margin-top:6px"><span class="badge">${esc(catLabel(n.category))}</span> • ${formatTimeAgo(n.createdAt)}</div></div><button class="btn btn-sm btn-danger" data-del-note="${esc(n.id)}">Delete</button></div>`).join("") || `<div class="empty-state">No notes yet.</div>`}
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px">Ritual & Habit Log (${state.habits.length})</h2>
+        <div class="chips" style="margin-bottom:14px">
+          ${CATEGORIES.map((c) => `<button class="chip" data-quick-habit="${c.key}">+ ${esc(c.label)}</button>`).join("")}
+        </div>
+        <div class="list">
+          ${state.habits.slice(0, 20).map((h) => `<div class="list-item" style="padding:10px 12px"><div class="list-main"><div class="list-title" style="font-size:0.88rem">${esc(catLabel(h.category))}</div><div class="list-meta">${esc(h.source)} • ${formatTimeAgo(h.createdAt)}</div></div><button class="btn btn-sm btn-danger" data-del-habit="${esc(h.id)}">✕</button></div>`).join("") || `<div class="empty-state">Tap any category above to log a habit.</div>`}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderInsights() {
+  const ins = buildInsights(state);
+  const maxMin = Math.max(30, ...ins.days.map((d) => d.minutes));
+  return `
+    <div class="grid grid-3" style="margin-bottom:16px">
+      <div class="card card-tight"><div class="kpi-label">Total Focus Minutes</div><div class="kpi-value">${ins.totalMinutes}m</div></div>
+      <div class="card card-tight"><div class="kpi-label">Alert Adherence</div><div class="kpi-value">${ins.adherencePct}%</div></div>
+      <div class="card card-tight"><div class="kpi-label">Total Habits Logged</div><div class="kpi-value">${state.habits.length}</div></div>
+    </div>
+    <div class="grid grid-2">
+      <div class="card">
+        <h2 class="card-title">Last 7 Days Focus Minutes</h2>
+        <div class="bar-chart">
+          ${ins.days.map((d) => `<div class="bar-col"><div class="bar-val">${d.minutes}m</div><div class="bar-rect" style="height:${Math.max(4, Math.round((d.minutes / maxMin) * 115))}px"></div><div class="bar-label">${d.label}</div></div>`).join("")}
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px">Category Breakdown</h2>
+        <div class="list">
+          ${ins.byCategory.map((c) => {
+            const pct = ins.totalMinutes > 0 ? Math.round((c.minutes / ins.totalMinutes) * 100) : 0;
+            return `<div><div style="display:flex;justify-content:space-between;font-size:0.84rem;margin-bottom:4px"><span>${esc(c.label)}</span><span class="mono">${c.minutes}m • ${c.count} habits</span></div><div class="progress-track" style="margin-bottom:8px"><div class="progress-fill" style="width:${pct}%;background:${c.color}"></div></div></div>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderSettings() {
+  return `
+    <div class="grid grid-2">
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px">Profile & Workspace</h2>
+        <form id="profile-form">
+          <div class="field"><label class="label">Display Name</label><input class="input" name="displayName" value="${esc(state.profile.displayName)}" /></div>
+          <div class="field"><label class="label">Default City (News & Weather)</label><input class="input" name="city" value="${esc(state.profile.city)}" /></div>
+          <button class="btn btn-primary" type="submit">Save Profile</button>
+        </form>
+        <div style="margin-top:16px">
+          <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">Dark Theme</div><div class="card-sub">Switch between obsidian dark and crisp light mode.</div></div><label class="switch"><input type="checkbox" id="toggle-theme" ${state.profile.themeMode === "dark" ? "checked" : ""} /><span class="slider"></span></label></div>
+          <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">Show Daily Quote</div><div class="card-sub">Display rotating focus quote on Today screen.</div></div><label class="switch"><input type="checkbox" id="toggle-quote" ${state.profile.dailyQuoteEnabled ? "checked" : ""} /><span class="slider"></span></label></div>
+          <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">Quiet Hours</div><div class="card-sub">${esc(state.profile.quietHoursStart)} – ${esc(state.profile.quietHoursEnd)}</div></div><label class="switch"><input type="checkbox" id="toggle-quiet" ${state.profile.quietHoursEnabled ? "checked" : ""} /><span class="slider"></span></label></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:12px">Security & Data Backup</h2>
+        <form id="change-pin-form" style="margin-bottom:18px">
+          <div class="field"><label class="label">New Email Vault PIN (4–8 digits)</label><input class="input mono" type="password" name="newPin" minlength="4" maxlength="8" placeholder="New PIN" required /></div>
+          <button class="btn" type="submit">Update Vault PIN</button>
+        </form>
+        <div style="border-top:1px solid var(--border);padding-top:14px">
+          <div class="card-sub" style="margin-bottom:10px">All data is stored locally in your browser (works 100% offline).</div>
+          <div class="btn-row">
+            <button class="btn" data-action="export-data">Export JSON Backup</button>
+            <button class="btn btn-danger" data-action="reset-data">Reset All Data</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------- Shell Render & Event Delegation ---------- */
+function render() {
+  applyTheme();
+  const pending = pendingAlertsCount();
+  const activeMeta = TABS.find((t) => t.key === activeTab) || TABS[0];
+
+  const navEl = document.getElementById("nav-list");
+  if (navEl) {
+    navEl.innerHTML = TABS.map((t) => `
+      <button class="nav-item ${activeTab === t.key ? "active" : ""}" data-nav="${t.key}">
+        ${ICONS[t.icon]}
+        <span>${esc(t.label)}</span>
+        ${t.key === "alerts" && pending > 0 ? `<span class="nav-badge">${pending}</span>` : ""}
+      </button>`).join("");
+  }
+
+  const bottomEl = document.getElementById("bottombar");
+  if (bottomEl) {
+    bottomEl.innerHTML = BOTTOM_KEYS.map((k) => {
+      const t = TABS.find((x) => x.key === k);
+      return `<button class="bottom-btn ${activeTab === k ? "active" : ""}" data-nav="${t.key}">
+        ${ICONS[t.icon]}
+        <span>${esc(t.short)}</span>
+        ${k === "alerts" && pending > 0 ? `<span class="bottom-badge">${pending}</span>` : ""}
+      </button>`;
+    }).join("");
+  }
+
+  const titleEl = document.getElementById("topbar-title");
+  if (titleEl) titleEl.textContent = activeMeta.label;
+
+  const vaultBtn = document.getElementById("vault-btn");
+  if (vaultBtn) {
+    vaultBtn.innerHTML = vaultUnlocked ? ICONS.unlock : ICONS.lock;
+    vaultBtn.title = vaultUnlocked ? "Lock Email Vault" : "Open Email Vault";
+  }
+  const themeBtn = document.getElementById("theme-btn");
+  if (themeBtn) {
+    themeBtn.innerHTML = state.profile.themeMode === "dark" ? ICONS.sun : ICONS.moon;
+    themeBtn.title = "Toggle light/dark theme";
+  }
+
+  const content = document.getElementById("content");
+  if (!content) return;
+  const views = {
+    today: renderToday,
+    news: renderNews,
+    inbox: renderInbox,
+    queries: renderQueries,
+    companion: renderCompanion,
+    alerts: renderAlerts,
+    services: renderServices,
+    habits: renderHabits,
+    insights: renderInsights,
+    settings: renderSettings,
+  };
+  content.innerHTML = (views[activeTab] || renderToday)();
+  updateNetworkStatus();
+
+  if (activeTab === "companion") {
+    const log = document.getElementById("chat-log");
+    if (log) log.scrollTop = log.scrollHeight;
+  }
+}
+
+/* ---------- Timer Controls ---------- */
+function startTimer() {
+  if (timer.running) return;
+  timer.running = true;
+  timer.intervalId = setInterval(() => {
+    timer.remainingSec -= 1;
+    if (timer.remainingSec <= 0) {
+      clearInterval(timer.intervalId);
+      timer.intervalId = null;
+      timer.running = false;
+      logCompletedTimer(timer.targetMinutes);
+      timer.remainingSec = timer.targetMinutes * 60;
+      render();
+      return;
+    }
+    const disp = document.getElementById("timer-display");
+    const prog = document.getElementById("timer-progress");
+    if (disp) disp.textContent = formatTimer(timer.remainingSec);
+    if (prog) prog.style.width = `${Math.min(100, Math.round(((timer.targetMinutes * 60 - timer.remainingSec) / (timer.targetMinutes * 60)) * 100))}%`;
+  }, 1000);
+  render();
+}
+
+function pauseTimer() {
+  if (timer.intervalId) clearInterval(timer.intervalId);
+  timer.intervalId = null;
+  timer.running = false;
+  render();
+}
+
+function logCompletedTimer(minutes) {
+  const safeMin = Math.max(1, Math.round(minutes));
+  state.sessions.unshift({ id: uid(), category: timer.category, minutes: safeMin, createdAt: Date.now() });
+  saveState(state);
+  showToast(`Logged ${safeMin}m ${catLabel(timer.category)} session`);
+}
+
+/* ---------- Event Listeners ---------- */
+document.addEventListener("click", (e) => {
+  const nav = e.target.closest("[data-nav]");
+  if (nav) { openTab(nav.dataset.nav); return; }
+
+  const tCat = e.target.closest("[data-timer-cat]");
+  if (tCat) { timer.category = tCat.dataset.timerCat; render(); return; }
+
+  const tMin = e.target.closest("[data-timer-min]");
+  if (tMin) {
+    pauseTimer();
+    timer.targetMinutes = Number(tMin.dataset.timerMin);
+    timer.remainingSec = timer.targetMinutes * 60;
+    render();
+    return;
+  }
+
+  const qHabit = e.target.closest("[data-quick-habit]");
+  if (qHabit) {
+    const id = uid();
+    state.habits.unshift({ id, category: qHabit.dataset.quickHabit, source: "quick", createdAt: Date.now() });
+    saveState(state);
+    showToast(`Logged ${catLabel(qHabit.dataset.quickHabit)} habit`, "Undo", () => {
+      state.habits = state.habits.filter((h) => h.id !== id);
+      persistAndRender();
+    });
+    render();
+    return;
+  }
+
+  const action = e.target.closest("[data-action]")?.dataset.action;
+  if (action === "timer-toggle") { timer.running ? pauseTimer() : startTimer(); return; }
+  if (action === "timer-reset") { pauseTimer(); timer.remainingSec = timer.targetMinutes * 60; render(); return; }
+  if (action === "timer-complete") {
+    const elapsed = Math.max(1, Math.round((timer.targetMinutes * 60 - timer.remainingSec) / 60) || timer.targetMinutes);
+    pauseTimer();
+    timer.remainingSec = timer.targetMinutes * 60;
+    logCompletedTimer(elapsed);
+    render();
+    return;
+  }
+  if (action === "shuffle-quote") { quoteIndex = (quoteIndex + 1) % DAILY_QUOTES.length; render(); return; }
+  if (action === "fav-quote") {
+    const q = DAILY_QUOTES[quoteIndex % DAILY_QUOTES.length];
+    const has = state.profile.favoriteQuoteIds.includes(q.id);
+    state.profile.favoriteQuoteIds = has ? state.profile.favoriteQuoteIds.filter((i) => i !== q.id) : [...state.profile.favoriteQuoteIds, q.id];
+    persistAndRender();
+    showToast(has ? "Removed from favorites" : "Saved to favorite quotes");
+    return;
+  }
+  if (action === "note-quote") {
+    const q = DAILY_QUOTES[quoteIndex % DAILY_QUOTES.length];
+    state.notes.unshift({ id: uid(), category: "focus", body: `“${q.text}” — ${q.author}`, createdAt: Date.now() });
+    persistAndRender();
+    showToast("Quote saved to Notes");
+    return;
+  }
+  if (action === "refresh-weather") { fetchLiveWeather(); return; }
+  if (action === "lock-vault") { vaultUnlocked = false; selectedEmailId = null; render(); showToast("Email Vault locked"); return; }
+  if (action === "close-email") { selectedEmailId = null; render(); return; }
+  if (action === "clear-chat") { state.companionMessages = []; persistAndRender(); showToast("Chat cleared"); return; }
+  if (action === "export-data") {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `day-2-dech-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    showToast("Backup exported");
+    return;
+  }
+  if (action === "reset-data") {
+    if (confirm("Reset all local Day-2-Dech data back to defaults?")) {
+      state = clearState();
+      vaultUnlocked = false;
+      selectedEmailId = null;
+      render();
+      showToast("Local data reset");
+    }
+    return;
+  }
+
+  const newsPreset = e.target.closest("[data-news-preset]");
+  if (newsPreset) { fetchLiveNews(newsPreset.dataset.newsPreset); return; }
+
+  const saveNews = e.target.closest("[data-save-news]");
+  if (saveNews) {
+    const item = newsState.items.find((n) => n.id === saveNews.dataset.saveNews);
+    if (item) { state.savedNews.unshift({ ...item, id: uid() }); persistAndRender(); showToast("Saved for offline reading"); }
+    return;
+  }
+  const delSaved = e.target.closest("[data-del-saved-news]");
+  if (delSaved) { state.savedNews = state.savedNews.filter((n) => n.id !== delSaved.dataset.delSavedNews); persistAndRender(); return; }
+
+  const eFilter = e.target.closest("[data-email-filter]");
+  if (eFilter) { emailFilter = eFilter.dataset.emailFilter; render(); return; }
+
+  const openEmail = e.target.closest("[data-open-email]");
+  if (openEmail) {
+    selectedEmailId = openEmail.dataset.openEmail;
+    const em = state.emails.find((x) => x.id === selectedEmailId);
+    if (em) em.read = true;
+    persistAndRender();
+    return;
+  }
+  const tRead = e.target.closest("[data-toggle-read]");
+  if (tRead) {
+    const em = state.emails.find((x) => x.id === tRead.dataset.toggleRead);
+    if (em) em.read = !em.read;
+    persistAndRender();
+    return;
+  }
+  const delEmail = e.target.closest("[data-del-email]");
+  if (delEmail) {
+    const id = delEmail.dataset.delEmail;
+    state.emails = state.emails.filter((x) => x.id !== id);
+    if (selectedEmailId === id) selectedEmailId = null;
+    persistAndRender();
+    showToast("Email deleted");
+    return;
+  }
+  const reclass = e.target.closest("[data-reclassify]");
+  if (reclass) {
+    const id = reclass.dataset.reclassify;
+    const newCat = document.getElementById("reclassify-select").value;
+    const em = state.emails.find((x) => x.id === id);
+    if (em) {
+      em.categoryKey = newCat;
+      const dom = extractDomain(em.sender);
+      if (dom) state.learnedDomains[dom] = newCat;
+      persistAndRender();
+      showToast(`Learned ${dom || "sender"} → ${emailCatLabel(newCat)}`);
+    }
+    return;
+  }
+  const delRule = e.target.closest("[data-del-rule]");
+  if (delRule) { state.emailRules = state.emailRules.filter((r) => r.id !== delRule.dataset.delRule); persistAndRender(); return; }
+
+  const chatPrompt = e.target.closest("[data-chat-prompt]");
+  if (chatPrompt) {
+    const text = chatPrompt.dataset.chatPrompt;
+    state.companionMessages.push({ id: uid(), role: "user", text, createdAt: Date.now() });
+    state.companionMessages.push({ id: uid(), role: "assistant", text: buildCompanionReply(text), createdAt: Date.now() });
+    persistAndRender();
+    return;
+  }
+
+  const trigRem = e.target.closest("[data-trigger-rem]");
+  if (trigRem) {
+    const r = state.reminders.find((x) => x.id === trigRem.dataset.triggerRem);
+    if (r) {
+      state.events.unshift({ id: uid(), reminderId: r.id, title: r.title, category: r.category, tier: r.tier, escalationLevel: 0, choice: null, createdAt: Date.now() });
+      persistAndRender();
+      showToast(`Triggered alert: ${r.title}`);
+    }
+    return;
+  }
+  const togRem = e.target.closest("[data-toggle-rem]");
+  if (togRem) {
+    const r = state.reminders.find((x) => x.id === togRem.dataset.toggleRem);
+    if (r) r.enabled = !r.enabled;
+    persistAndRender();
+    return;
+  }
+  const delRem = e.target.closest("[data-del-rem]");
+  if (delRem) { state.reminders = state.reminders.filter((x) => x.id !== delRem.dataset.delRem); persistAndRender(); return; }
+  const resEv = e.target.closest("[data-resolve-event]");
+  if (resEv) {
+    const ev = state.events.find((x) => x.id === resEv.dataset.resolveEvent);
+    if (ev) { ev.choice = resEv.dataset.choice; ev.resolvedAt = Date.now(); }
+    persistAndRender();
+    showToast(`Alert marked ${resEv.dataset.choice}`);
+    return;
+  }
+  const escEv = e.target.closest("[data-escalate-event]");
+  if (escEv) {
+    const ev = state.events.find((x) => x.id === escEv.dataset.escalateEvent);
+    if (ev) ev.escalationLevel = Math.min(2, (ev.escalationLevel || 0) + 1);
+    persistAndRender();
+    showToast("Escalation level increased");
+    return;
+  }
+  const delContact = e.target.closest("[data-del-contact]");
+  if (delContact) { state.contacts = state.contacts.filter((c) => c.id !== delContact.dataset.delContact); persistAndRender(); return; }
+  const delNote = e.target.closest("[data-del-note]");
+  if (delNote) { state.notes = state.notes.filter((n) => n.id !== delNote.dataset.delNote); persistAndRender(); return; }
+  const delHabit = e.target.closest("[data-del-habit]");
+  if (delHabit) { state.habits = state.habits.filter((h) => h.id !== delHabit.dataset.delHabit); persistAndRender(); return; }
+});
+
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+
+  if (e.target.id === "city-form") { fetchLiveWeather(String(fd.get("city") || "").trim()); return; }
+  if (e.target.id === "news-form") { fetchLiveNews(String(fd.get("q") || "")); return; }
+  if (e.target.id === "pin-form") {
+    const pin = String(fd.get("pin") || "").trim();
+    if (hashPin(pin) === state.profile.vaultPinHash) {
+      vaultUnlocked = true;
+      render();
+      showToast("Email Vault unlocked");
+    } else {
+      showToast("Incorrect PIN (default is 1234)");
+    }
+    return;
+  }
+  if (e.target.id === "email-form") {
+    const sender = String(fd.get("sender") || "").trim();
+    const subject = String(fd.get("subject") || "").trim();
+    const body = String(fd.get("body") || "").trim();
+    const analysis = classifyEmail(sender, subject, body, state.emailRules, state.learnedDomains);
+    const id = uid();
+    state.emails.unshift({ id, sender, subject, body, receivedAt: "Just now", read: false, ...analysis });
+    selectedEmailId = id;
+    persistAndRender();
+    showToast(`Analyzed → ${emailCatLabel(analysis.categoryKey)} (${analysis.priority})`);
+    return;
+  }
+  if (e.target.id === "rule-form") {
+    state.emailRules.unshift({ id: uid(), keyword: String(fd.get("keyword")).trim(), matchField: String(fd.get("matchField")), targetCategory: String(fd.get("targetCategory")) });
+    persistAndRender();
+    showToast("Custom email rule added");
+    return;
+  }
+  if (e.target.id === "chat-form") {
+    const text = String(fd.get("msg") || "").trim();
+    if (!text) return;
+    state.companionMessages.push({ id: uid(), role: "user", text, createdAt: Date.now() });
+    state.companionMessages.push({ id: uid(), role: "assistant", text: buildCompanionReply(text), createdAt: Date.now() });
+    persistAndRender();
+    return;
+  }
+  if (e.target.id === "reminder-form") {
+    state.reminders.unshift({ id: uid(), title: String(fd.get("title")).trim(), category: String(fd.get("category")), tier: String(fd.get("tier")), time: String(fd.get("time") || "09:00"), enabled: true });
+    persistAndRender();
+    showToast("Reminder created");
+    return;
+  }
+  if (e.target.id === "contact-form") {
+    state.contacts.unshift({ id: uid(), name: String(fd.get("name")).trim(), relation: String(fd.get("relation") || "Trusted"), email: String(fd.get("email")).trim(), phone: String(fd.get("phone") || "").trim() });
+    persistAndRender();
+    showToast("Contact added");
+    return;
+  }
+  if (e.target.id === "note-form") {
+    state.notes.unshift({ id: uid(), category: String(fd.get("category")), body: String(fd.get("body")).trim(), createdAt: Date.now() });
+    persistAndRender();
+    showToast("Note saved");
+    return;
+  }
+  if (e.target.id === "profile-form") {
+    state.profile.displayName = String(fd.get("displayName") || "Member").trim() || "Member";
+    state.profile.city = String(fd.get("city") || "").trim();
+    persistAndRender();
+    showToast("Profile updated");
+    return;
+  }
+  if (e.target.id === "change-pin-form") {
+    const np = String(fd.get("newPin") || "").trim();
+    if (np.length >= 4 && np.length <= 8) {
+      state.profile.vaultPinHash = hashPin(np);
+      persistAndRender();
+      showToast("Vault PIN updated");
+    }
+    return;
+  }
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id === "email-search") { emailSearch = e.target.value; render(); document.getElementById("email-search")?.focus(); }
+  if (e.target.id === "global-query-input") { globalQuery = e.target.value; render(); document.getElementById("global-query-input")?.focus(); }
+  if (e.target.id === "calc-input") {
+    calcExpr = e.target.value;
+    const safe = calcExpr.replace(/[^0-9+\-*/(). ]/g, "");
+    let res = "—";
+    if (safe.trim()) { try { res = String(Function(`"use strict"; return (${safe})`)()); } catch { res = "Invalid"; } }
+    const out = document.getElementById("calc-out");
+    if (out) out.textContent = res;
+  }
+  if (e.target.id === "unit-input") {
+    unitValue = e.target.value;
+    const num = parseFloat(unitValue) || 0;
+    const out = document.getElementById("unit-out");
+    if (out) out.textContent = unitMode === "km_to_mi" ? `${(num * 0.621371).toFixed(2)} mi` : unitMode === "c_to_f" ? `${(num * 9 / 5 + 32).toFixed(1)} °F` : `${(num * 2.20462).toFixed(2)} lb`;
+  }
+});
+
+document.addEventListener("change", (e) => {
+  if (e.target.id === "unit-mode") { unitMode = e.target.value; render(); }
+  if (e.target.id === "toggle-theme") { state.profile.themeMode = e.target.checked ? "dark" : "light"; persistAndRender(); }
+  if (e.target.id === "toggle-quote") { state.profile.dailyQuoteEnabled = e.target.checked; persistAndRender(); }
+  if (e.target.id === "toggle-quiet") { state.profile.quietHoursEnabled = e.target.checked; persistAndRender(); }
+});
+
+/* ---------- Boot ---------- */
+window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("menu-btn").onclick = () => {
+    document.getElementById("sidebar").classList.toggle("open");
+    document.getElementById("drawer-backdrop").classList.toggle("open");
+  };
+  document.getElementById("drawer-backdrop").onclick = () => {
+    document.getElementById("sidebar").classList.remove("open");
+    document.getElementById("drawer-backdrop").classList.remove("open");
+  };
+  document.getElementById("theme-btn").onclick = () => {
+    state.profile.themeMode = state.profile.themeMode === "dark" ? "light" : "dark";
+    persistAndRender();
+  };
+  document.getElementById("vault-btn").onclick = () => {
+    if (vaultUnlocked) {
+      vaultUnlocked = false;
+      selectedEmailId = null;
+      showToast("Email Vault locked");
+      render();
+    } else {
+      openTab("inbox");
+    }
+  };
+  document.getElementById("menu-btn").innerHTML = ICONS.menu;
+
+  window.addEventListener("online", () => { updateNetworkStatus(); showToast("Back online — live news & weather ready"); });
+  window.addEventListener("offline", () => { updateNetworkStatus(); showToast("Offline mode — local workspace active"); });
+
+  // Handle PWA shortcut deep links (?section=inbox)
+  const section = new URLSearchParams(window.location.search).get("section");
+  if (section && TABS.some((t) => t.key === section)) activeTab = section;
+
+  // Register Service Worker for offline PWA support
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => {});
+  }
+
+  render();
+});
