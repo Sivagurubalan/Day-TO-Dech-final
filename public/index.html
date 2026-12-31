@@ -185,8 +185,32 @@
         let waitingWorker = null;
         let refreshing = false;
 
+        const isStandalone =
+          window.matchMedia("(display-mode: standalone)").matches ||
+          window.navigator.standalone === true ||
+          document.referrer.startsWith("android-app://");
+
+        if (isStandalone) {
+          statusEl.textContent = "Running as installed app.";
+        }
+
+        const sectionParam = new URLSearchParams(window.location.search).get("section");
+        if (sectionParam) {
+          const labels = {
+            today: "Focus & Alerts",
+            inbox: "Email Vault",
+            news: "Local News",
+            alerts: "Alerts",
+          };
+          const selected = labels[sectionParam];
+          if (selected) {
+            statusEl.textContent = selected + " — available in the native Android app build.";
+          }
+        }
+
         window.addEventListener("beforeinstallprompt", (event) => {
           event.preventDefault();
+          if (isStandalone) return;
           deferredPrompt = event;
           installBtn.classList.remove("hidden");
         });

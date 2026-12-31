@@ -1,5 +1,5 @@
 /* Day-2-Dech Service Worker — PWABuilder-compatible offline support, caching, and safe updates */
-const CACHE_VERSION = "v1.0.0";
+const CACHE_VERSION = "v1.0.1";
 const STATIC_CACHE = `daytodech-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `daytodech-runtime-${CACHE_VERSION}`;
 
@@ -55,20 +55,24 @@ self.addEventListener("fetch", (event) => {
   // Only cache same-origin requests; never intercept OAuth, Firebase, or external APIs
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/__/")) return;
+  if (url.pathname.startsWith("/.well-known/")) return;
+  if (url.pathname === "/service-worker.js" || url.pathname === "/manifest.json") return;
 
-  // Navigation requests: network-first with cached fallback and offline.html safety net
+  // Navigation requests: network-first with cached app-shell and offline.html fallback
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.status === 200) {
             const copy = response.clone();
-            caches.open(RUNTIME_CACHE).then((cache) => cache.put(request, copy));
+            caches.open(RUNTIME_CACHE).then((cache) => cache.put("/index.html", copy));
           }
           return response;
         })
         .catch(async () => {
-          const cached = await caches.match(request);
+          const cached =
+            (await caches.match(request, { ignoreSearch: true })) ||
+            (await caches.match("/index.html"));
           if (cached) return cached;
           const offlinePage = await caches.match("/offline.html");
           return offlinePage || Response.error();
