@@ -445,7 +445,7 @@ function renderToday() {
   return `
     <div class="hero-card">
       <p class="eyebrow">One Life, One Ecosystem</p>
-      <h1 class="hero-heading">${greeting}, ${esc(state.profile.displayName)}</h1>
+      <h1 class="hero-heading">${greeting}, <span class="serif-italic">${esc(state.profile.displayName)}</span></h1>
       <p class="card-sub">Offline-first personal workspace. Only live Smart News and online Email analysis need internet.</p>
       ${state.profile.dailyQuoteEnabled ? `
         <div class="quote-box" style="margin-top:16px">
@@ -1071,7 +1071,7 @@ function render() {
     insights: renderInsights,
     settings: renderSettings,
   };
-  content.innerHTML = (views[activeTab] || renderToday)();
+  content.innerHTML = `<div class="view-enter">${(views[activeTab] || renderToday)()}</div>`;
   updateNetworkStatus();
 
   if (activeTab === "companion") {
