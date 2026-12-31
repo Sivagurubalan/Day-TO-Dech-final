@@ -408,6 +408,28 @@ a:hover { text-decoration: underline; }
   border: 1px solid var(--border);
 }
 .list-item.unread { border-left: 3px solid var(--blue); }
+.list-item.selected {
+  border-color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, var(--bg-elev));
+}
+.email-check {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--blue);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.selection-bar {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--blue);
+  background: color-mix(in srgb, var(--blue) 10%, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .list-item.critical { border-left: 3px solid var(--red); }
 .list-item.important { border-left: 3px solid var(--amber); }
 .list-main { min-width: 0; flex: 1; }

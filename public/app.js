@@ -68,6 +68,7 @@ let newsState = { loading: false, error: null, items: [], query: "India technolo
 let emailFilter = "all";
 let emailSearch = "";
 let selectedEmailId = null;
+let selectedEmailIds = new Set();
 let emailAutoState = { running: false, progress: 0, total: 0, status: "" };
 let gmailSyncBusy = false;
 let globalQuery = "";
@@ -261,18 +262,32 @@ function logEmailAudit(action, detail) {
   state.emailAuditLog = state.emailAuditLog.slice(0, 20);
 }
 
-async function analyzeAllEmailsAutomation(silent = false) {
-  if (emailAutoState.running || !state.emails.length) return;
-  const total = state.emails.length;
-  emailAutoState = { running: true, progress: 0, total, status: navigator.onLine ? "Checking sender DNS/SPF/DMARC & categorizing…" : "Running offline rules & spam detection…" };
+async function analyzeEmailsByIds(ids, label = "Auto-Analyze") {
+  if (emailAutoState.running) return;
+  const targets = state.emails.filter((e) => ids.includes(e.id));
+  if (!targets.length) {
+    showToast("Select at least one email first");
+    return;
+  }
+  const total = targets.length;
+  emailAutoState = {
+    running: true,
+    progress: 0,
+    total,
+    status: navigator.onLine
+      ? `Analyzing ${total} selected email(s) online (DNS/SPF/DMARC + spam check)…`
+      : `Analyzing ${total} selected email(s) with local rules…`,
+  };
   render();
 
   let spamCount = 0;
   let verifiedCount = 0;
   let changedCount = 0;
 
-  for (let i = 0; i < state.emails.length; i++) {
-    const em = state.emails[i];
+  for (let idx = 0; idx < targets.length; idx++) {
+    const em = targets[idx];
+    const i = state.emails.findIndex((x) => x.id === em.id);
+    if (i === -1) continue;
     const prevCat = em.categoryKey;
     const prevVerdict = em.verdict;
     const analysis = await analyzeEmailFull(
@@ -287,15 +302,21 @@ async function analyzeAllEmailsAutomation(silent = false) {
     if (analysis.verdict === "fake_spam") spamCount++;
     if (analysis.dnsVerified === true) verifiedCount++;
     if (analysis.categoryKey !== prevCat || analysis.verdict !== prevVerdict) changedCount++;
-    emailAutoState.progress = i + 1;
+    emailAutoState.progress = idx + 1;
     render();
   }
 
-  const summary = `Analyzed ${total} emails • ${spamCount} marked fake/spam • ${verifiedCount} DNS-verified${changedCount ? ` • ${changedCount} recategorized` : ""}`;
-  logEmailAudit("Auto-Analyze All", summary);
+  const summary = `Analyzed ${total} email(s) • ${spamCount} marked fake/spam • ${verifiedCount} DNS-verified${changedCount ? ` • ${changedCount} recategorized` : ""}`;
+  logEmailAudit(label, summary);
   emailAutoState = { running: false, progress: total, total, status: summary };
   persistAndRender();
-  if (!silent) showToast(summary);
+  showToast(summary);
+}
+
+async function analyzeAllEmailsAutomation(silent = false) {
+  if (emailAutoState.running || !state.emails.length) return;
+  await analyzeEmailsByIds(state.emails.map((e) => e.id), "Auto-Analyze All");
+  if (silent) return;
 }
 
 function loadGisScript() {
@@ -578,6 +599,9 @@ function renderInbox() {
   });
   const selected = state.emails.find((e) => e.id === selectedEmailId) || null;
   const verdictBadge = (v) => v === "fake_spam" ? `<span class="badge badge-red">Spam / Fake</span>` : v === "suspicious" ? `<span class="badge badge-amber">Suspicious</span>` : `<span class="badge badge-green">Verified</span>`;
+  selectedEmailIds = new Set([...selectedEmailIds].filter((id) => state.emails.some((e) => e.id === id)));
+  const selectedEmails = state.emails.filter((e) => selectedEmailIds.has(e.id));
+  const allVisibleSelected = filtered.length > 0 && filtered.every((e) => selectedEmailIds.has(e.id));
 
   return `
     <div class="card" style="margin-bottom:16px;border-color:var(--border-strong)">
@@ -640,12 +664,42 @@ function renderInbox() {
 
     <div class="card">
       <div class="card-header" style="flex-wrap:wrap">
-        <div><h2 class="card-title">Vault Inbox (${filtered.length}/${state.emails.length})</h2></div>
-        <input class="input" id="email-search" placeholder="Search sender, subject, body…" value="${esc(emailSearch)}" style="max-width:260px" />
+        <div>
+          <h2 class="card-title">Vault Inbox (${filtered.length}/${state.emails.length})</h2>
+          <p class="card-sub">Check one or more emails to analyze, categorize, or mark fake emails as spam.</p>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm" data-action="toggle-select-all-emails">${allVisibleSelected ? "Unselect All" : "Select All Visible"}</button>
+          <input class="input" id="email-search" placeholder="Search sender, subject, body…" value="${esc(emailSearch)}" style="max-width:240px" />
+        </div>
       </div>
       <div class="chips" style="margin-bottom:14px">
         ${[["all", "All"], ["unread", "Unread"], ["spam", "Spam"], ["security", "Security"], ["bills", "Bills"], ["work", "Work"], ["finance", "Finance"], ["promotions", "Promotions"]].map(([k, l]) => `<button class="chip ${emailFilter === k ? "active" : ""}" data-email-filter="${k}">${l}</button>`).join("")}
       </div>
+
+      ${selectedEmails.length ? `
+        <div class="selection-bar">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div style="font-weight:700;font-size:0.9rem">
+              ${selectedEmails.length} email${selectedEmails.length === 1 ? "" : "s"} selected
+            </div>
+            <button class="btn btn-sm" data-action="clear-email-selection">Clear Selection</button>
+          </div>
+          <div class="chips">
+            ${selectedEmails.slice(0, 5).map((e) => `<span class="badge badge-blue">${esc(e.subject.slice(0, 34))}${e.subject.length > 34 ? "…" : ""}</span>`).join("")}
+            ${selectedEmails.length > 5 ? `<span class="badge">+${selectedEmails.length - 5} more</span>` : ""}
+          </div>
+          <div class="btn-row" style="flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" data-action="analyze-selected-emails" ${emailAutoState.running ? "disabled" : ""}>
+              ${emailAutoState.running ? `Analyzing ${emailAutoState.progress}/${emailAutoState.total}…` : "Analyze Selected (Online)"}
+            </button>
+            <select class="select" id="bulk-category-select" style="max-width:200px;padding:6px 10px;font-size:0.82rem">
+              ${EMAIL_CATEGORIES.map((c) => `<option value="${c.key}">${esc(c.label)}</option>`).join("")}
+            </select>
+            <button class="btn btn-sm" data-action="categorize-selected-emails">Apply Category</button>
+            <button class="btn btn-sm btn-danger" data-action="spam-selected-emails">Mark as Spam</button>
+          </div>
+        </div>` : ""}
 
       ${selected ? `
         <div class="card card-tight" style="margin-bottom:14px;background:var(--bg-elev);border-color:var(--border-strong)">
@@ -681,9 +735,13 @@ function renderInbox() {
         </div>` : ""}
 
       <div class="list">
-        ${filtered.map((e) => `<div class="list-item ${e.read ? "" : "unread"}">
+        ${filtered.map((e) => {
+          const isSel = selectedEmailIds.has(e.id);
+          const isOpen = selectedEmailId === e.id;
+          return `<div class="list-item ${e.read ? "" : "unread"} ${isSel ? "selected" : ""}">
+          <input class="email-check" type="checkbox" data-select-email="${esc(e.id)}" ${isSel ? "checked" : ""} aria-label="Select ${esc(e.subject)}" />
           <div class="list-main" style="cursor:pointer" data-open-email="${esc(e.id)}">
-            <div class="list-title">${esc(e.subject)}</div>
+            <div class="list-title">${esc(e.subject)} ${isSel ? `<span class="badge badge-blue">Selected</span>` : ""} ${isOpen ? `<span class="badge badge-teal">Viewing</span>` : ""}</div>
             <div class="list-meta">${esc(e.sender)} • ${esc(e.receivedAt || "")}</div>
             <div class="btn-row" style="margin-top:6px">${verdictBadge(e.verdict)}<span class="badge badge-blue">${esc(emailCatLabel(e.categoryKey))}</span>${e.dnsVerified === true ? `<span class="badge badge-green">DNS ✓</span>` : e.dnsVerified === false ? `<span class="badge badge-red">Fake Domain</span>` : ""}<span class="badge">Trust ${e.trustScore}%</span></div>
           </div>
@@ -691,7 +749,8 @@ function renderInbox() {
             <button class="btn btn-sm" data-toggle-read="${esc(e.id)}">${e.read ? "Unread" : "Read"}</button>
             <button class="btn btn-sm btn-danger" data-del-email="${esc(e.id)}">Delete</button>
           </div>
-        </div>`).join("") || `<div class="empty-state">No emails match this filter.</div>`}
+        </div>`;
+        }).join("") || `<div class="empty-state">No emails match this filter.</div>`}
       </div>
     </div>`;
 }
@@ -1117,7 +1176,56 @@ document.addEventListener("click", (e) => {
   }
   if (action === "refresh-weather") { fetchLiveWeather(); return; }
   if (action === "analyze-all-emails") { analyzeAllEmailsAutomation(false); return; }
-  if (action === "lock-vault") { vaultUnlocked = false; selectedEmailId = null; render(); showToast("Email Vault locked"); return; }
+  if (action === "analyze-selected-emails") { analyzeEmailsByIds([...selectedEmailIds], "Analyze Selected"); return; }
+  if (action === "clear-email-selection") { selectedEmailIds.clear(); render(); return; }
+  if (action === "toggle-select-all-emails") {
+    const visible = state.emails.filter((e) => {
+      const matchCat = emailFilter === "all" || (emailFilter === "spam" ? e.verdict === "fake_spam" : emailFilter === "unread" ? !e.read : e.categoryKey === emailFilter);
+      const q = emailSearch.trim().toLowerCase();
+      return matchCat && (!q || `${e.sender} ${e.subject} ${e.body} ${e.categoryKey}`.toLowerCase().includes(q));
+    });
+    const allSel = visible.length > 0 && visible.every((e) => selectedEmailIds.has(e.id));
+    if (allSel) visible.forEach((e) => selectedEmailIds.delete(e.id));
+    else visible.forEach((e) => selectedEmailIds.add(e.id));
+    render();
+    return;
+  }
+  if (action === "categorize-selected-emails") {
+    const newCat = document.getElementById("bulk-category-select")?.value;
+    if (!newCat || !selectedEmailIds.size) return;
+    let count = 0;
+    state.emails.forEach((em) => {
+      if (selectedEmailIds.has(em.id)) {
+        em.categoryKey = newCat;
+        const dom = extractDomain(em.sender);
+        if (dom) state.learnedDomains[dom] = newCat;
+        count++;
+      }
+    });
+    logEmailAudit("Categorize Selected", `Moved ${count} email(s) → ${emailCatLabel(newCat)}`);
+    persistAndRender();
+    showToast(`Categorized ${count} selected email(s) → ${emailCatLabel(newCat)}`);
+    return;
+  }
+  if (action === "spam-selected-emails") {
+    if (!selectedEmailIds.size) return;
+    let count = 0;
+    state.emails.forEach((em) => {
+      if (selectedEmailIds.has(em.id)) {
+        em.categoryKey = "spam";
+        em.verdict = "fake_spam";
+        em.priority = "Low";
+        em.priorityLevel = "low";
+        em.trustScore = Math.min(em.trustScore || 15, 15);
+        count++;
+      }
+    });
+    logEmailAudit("Mark Selected Spam", `Marked ${count} email(s) as fake/spam`);
+    persistAndRender();
+    showToast(`Marked ${count} selected email(s) as Spam`);
+    return;
+  }
+  if (action === "lock-vault") { vaultUnlocked = false; selectedEmailId = null; selectedEmailIds.clear(); render(); showToast("Email Vault locked"); return; }
   if (action === "close-email") { selectedEmailId = null; render(); return; }
   if (action === "clear-chat") { state.companionMessages = []; persistAndRender(); showToast("Chat cleared"); return; }
   if (action === "export-data") {
@@ -1363,6 +1471,12 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "toggle-quote") { state.profile.dailyQuoteEnabled = e.target.checked; persistAndRender(); }
   if (e.target.id === "toggle-quiet") { state.profile.quietHoursEnabled = e.target.checked; persistAndRender(); }
   if (e.target.id === "toggle-auto-dns") { state.profile.autoAnalyzeOnline = e.target.checked; persistAndRender(); }
+  if (e.target.dataset?.selectEmail) {
+    const id = e.target.dataset.selectEmail;
+    if (e.target.checked) selectedEmailIds.add(id);
+    else selectedEmailIds.delete(id);
+    render();
+  }
 });
 
 /* ---------- Boot ---------- */
