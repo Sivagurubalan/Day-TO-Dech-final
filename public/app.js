@@ -626,7 +626,7 @@ function renderNews() {
           <button class="btn btn-primary" type="submit">${newsState.loading ? "Fetching…" : "Generate"}</button>
         </form>
         <div class="chips">
-          ${["India breaking news", "Technology AI", "Business finance", "Sports", "Health science", state.profile.city || "Local news"].map((q) => `<button class="chip" data-news-preset="${esc(q)}">${esc(q)}</button>`).join("")}
+          ${["Technology", "Artificial Intelligence", "Robotics", "Science", "Cybersecurity", "Business", "World News", "Education", "Latest Developments"].map((q) => `<button class="chip" data-news-preset="${esc(q)}">${esc(q)}</button>`).join("")}
         </div>
       </div>
     </div>
@@ -774,46 +774,45 @@ function renderProfileMenu() {
 function renderProfile() {
   const auth = getGmailCtrl().auth || {};
   const prof = auth.connected ? auth.profile : null;
-  const displayName = prof?.name || state.profile.displayName || "Member";
+  const displayName = state.profile.customDisplayName || prof?.name || state.profile.displayName || "Member";
   const email = prof?.email || "Not connected";
-  const connectedDate = prof?.connectedAt ? new Date(prof.connectedAt).toLocaleString() : "—";
   const notif = state.profile.notifications || { suspicious: true, highRisk: true, sync: true, general: true };
 
   return `
+    <!-- Profile Header: Circular photo LEFT, Name + Gmail + Verified RIGHT -->
     <div class="card" style="margin-bottom:18px;display:flex;align-items:center;gap:22px;flex-wrap:wrap">
       <div class="profile-hero-avatar">${avatarHtml(prof, displayName)}</div>
       <div style="min-width:0;flex:1">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h2 class="card-title" style="font-size:1.55rem">${esc(displayName)}</h2>
-          ${auth.connected ? `<span class="badge badge-green">Google Verified ✓</span>` : `<span class="badge badge-amber">Not Connected</span>`}
+          <h2 class="card-title" style="font-size:1.65rem">${esc(displayName)}</h2>
+          ${auth.connected ? `<span class="badge badge-green">Verified</span>` : `<span class="badge badge-amber">Not Connected</span>`}
         </div>
-        <div class="card-sub" style="margin-top:4px">${esc(email)}</div>
-        <div class="card-sub" style="font-size:0.78rem;margin-top:4px">${auth.connected ? `Connected via Google OAuth 2.0 • ${esc(connectedDate)}` : "Connect Google OAuth 2.0 to load your verified Gmail profile and photo."}</div>
+        <div class="card-sub" style="margin-top:4px;font-size:0.92rem">${esc(email)}</div>
+        <div class="card-sub" style="font-size:0.78rem;margin-top:4px">${auth.connected ? "Connected via official Google OAuth 2.0" : "Sign in with Google to sync your verified account"}</div>
       </div>
       <div class="btn-row">
         ${auth.connected
-          ? `<button class="btn btn-sm btn-danger" data-gmail-action="disconnect">Disconnect &amp; Sign Out</button>`
+          ? `<button class="btn btn-sm btn-danger" data-action="confirm-disconnect">Disconnect Google</button>`
           : `<button class="btn btn-sm btn-primary" data-gmail-action="connect" ${!auth.configured ? "disabled" : ""}>Continue with Google</button>`}
       </div>
     </div>
 
+    <!-- Two-Column Information Cards: DISPLAY NAME & PRIMARY EMAIL -->
     <div class="grid grid-2" style="margin-bottom:18px">
-      <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px">Personal Information</h3>
-        <div class="list">
-          <div class="list-item"><span class="card-sub">Full Name</span><strong>${esc(displayName)}</strong></div>
-          <div class="list-item"><span class="card-sub">Email Address</span><strong class="mono" style="font-size:0.84rem">${esc(email)}</strong></div>
-          <div class="list-item"><span class="card-sub">Account Provider</span><strong>${auth.connected ? "Google OAuth 2.0" : "On-device Local"}</strong></div>
+      <form class="card" id="profile-display-name-form">
+        <label class="kpi-label" style="display:block;margin-bottom:10px">DISPLAY NAME</label>
+        <div style="display:flex;gap:8px">
+          <input class="input" name="displayName" value="${esc(displayName)}" placeholder="Your display name" required />
+          <button class="btn btn-primary btn-sm" type="submit">Save</button>
         </div>
-      </div>
+      </form>
 
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px">Account Security &amp; Session</h3>
-        <div class="list">
-          <div class="list-item"><span class="card-sub">Google Authentication</span><span class="badge ${auth.connected ? "badge-green" : "badge-amber"}">${auth.connected ? "Active" : "Disconnected"}</span></div>
-          <div class="list-item"><span class="card-sub">Token Storage</span><span class="badge badge-blue">AES-256-GCM HttpOnly</span></div>
-          <div class="list-item"><span class="card-sub">Gmail Access Scope</span><span class="badge">readonly / modify / send</span></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <label class="kpi-label">PRIMARY EMAIL</label>
+          ${auth.connected ? `<span class="badge badge-green">Verified</span>` : `<span class="badge">Unlinked</span>`}
         </div>
+        <input class="input mono" value="${esc(email)}" readonly aria-readonly="true" style="opacity:0.85;cursor:default" />
       </div>
     </div>
 
@@ -827,7 +826,7 @@ function renderProfile() {
       </div>
 
       <div class="card">
-        <h3 class="card-title" style="margin-bottom:12px">Privacy &amp; Data Controls</h3>
+        <h3 class="card-title" style="margin-bottom:12px">Privacy &amp; Security</h3>
         <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">Online DNS/SPF/DMARC checks</div><div class="card-sub">Verify sender domains when connected.</div></div><label class="switch"><input type="checkbox" id="toggle-auto-dns" ${state.profile.autoAnalyzeOnline !== false ? "checked" : ""} /><span class="slider"></span></label></div>
         <div class="btn-row" style="margin-top:16px">
           <button class="btn btn-sm" data-action="export-data">Export Data JSON</button>
@@ -1562,6 +1561,12 @@ document.addEventListener("click", (e) => {
   }
 
   const action = e.target.closest("[data-action]")?.dataset.action;
+  if (action === "confirm-disconnect") {
+    if (confirm("Disconnect your Google account and revoke Gmail access?")) {
+      getGmailCtrl().disconnectGmail();
+    }
+    return;
+  }
   if (action === "delete-email-history") {
     state.emailAuditLog = [];
     if (gmailCtrl) gmailCtrl.messages = [];
@@ -1806,6 +1811,16 @@ document.addEventListener("submit", (e) => {
   e.preventDefault();
   const fd = new FormData(e.target);
 
+  if (e.target.id === "profile-display-name-form") {
+    const val = String(fd.get("displayName") || "").trim();
+    if (val) {
+      state.profile.displayName = val;
+      state.profile.customDisplayName = val;
+      persistAndRender();
+      showToast("Display name updated");
+    }
+    return;
+  }
   if (e.target.id === "city-form") { fetchLiveWeather(String(fd.get("city") || "").trim()); return; }
   if (e.target.id === "news-form") { fetchLiveNews(String(fd.get("q") || "")); return; }
   if (e.target.id === "pin-form") {

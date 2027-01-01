@@ -310,8 +310,8 @@ export class GmailSecurityController {
         <div class="google-auth-card">
           <img src="/icons/icon-192.png" alt="Day-2-Dech" width="52" height="52" style="border-radius:14px;margin-bottom:16px;border:1px solid var(--border-strong)" />
           <p class="eyebrow" style="justify-content:center">AI Gmail Security Platform</p>
-          <h2 class="hero-heading" style="font-size:2rem;margin-bottom:10px">Your Inbox. <span class="serif-italic gold-shimmer">Smarter. Safer.</span></h2>
-          <p class="card-sub" style="max-width:380px;margin:0 auto 24px">Experience intelligent email management with AI-powered security and phishing detection.</p>
+          <h2 class="hero-heading" style="font-size:1.95rem;margin-bottom:10px">Welcome to Your <span class="serif-italic gold-shimmer">Intelligent Workspace</span></h2>
+          <p class="card-sub" style="max-width:400px;margin:0 auto 24px">Sign in to experience a smarter, more personalized digital experience.</p>
           ${oauthErr ? `<div class="card card-tight" style="margin-bottom:18px;border-color:rgba(220,38,38,0.45);text-align:left"><span class="badge badge-red">Sign-In Error</span><div class="card-sub" style="margin-top:6px;color:var(--text-soft)">${esc(errMap[oauthErr] || oauthErr)}</div></div>` : ""}
           <button class="google-signin-btn" data-gmail-action="connect" ${!this.auth.configured ? "disabled" : ""}>
             ${googleG}
