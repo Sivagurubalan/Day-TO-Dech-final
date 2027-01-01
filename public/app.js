@@ -77,6 +77,13 @@ let calcExpr = "";
 let unitValue = "10";
 let unitMode = "km_to_mi";
 
+// Cinematic Editorial Article Reader state
+let articleReader = { open: false, item: null, index: -1, list: [], fontSize: 18, theme: "dark", savedScrollY: 0 };
+// Command Palette state
+let cmdOpen = false;
+let cmdQuery = "";
+let cmdIndex = 0;
+
 function esc(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -463,10 +470,10 @@ function renderToday() {
     </div>
 
     <div class="grid grid-4" style="margin-bottom:16px">
-      <div class="card card-tight"><div class="kpi-label">Focus Today</div><div class="kpi-value">${todayMin}m</div><div class="card-sub">${state.sessions.length} total sessions</div></div>
-      <div class="card card-tight"><div class="kpi-label">Habits Logged</div><div class="kpi-value">${todayHabits}</div><div class="card-sub">${state.habits.length} all time</div></div>
-      <div class="card card-tight"><div class="kpi-label">Pending Alerts</div><div class="kpi-value" style="color:${pending ? "var(--red)" : "var(--green)"}">${pending}</div><div class="card-sub">${state.reminders.filter((r) => r.enabled).length} active reminders</div></div>
-      <div class="card card-tight"><div class="kpi-label">Unread Emails</div><div class="kpi-value">${state.emails.filter((e) => !e.read).length}</div><div class="card-sub">${state.emails.filter((e) => e.verdict === "fake_spam").length} spam flagged</div></div>
+      <div class="card card-tight tilt-card"><div class="kpi-label">Focus Today</div><div class="kpi-value">${todayMin}m</div><div class="card-sub">${state.sessions.length} total sessions</div></div>
+      <div class="card card-tight tilt-card"><div class="kpi-label">Habits Logged</div><div class="kpi-value">${todayHabits}</div><div class="card-sub">${state.habits.length} all time</div></div>
+      <div class="card card-tight tilt-card"><div class="kpi-label">Pending Alerts</div><div class="kpi-value" style="color:${pending ? "var(--red)" : "var(--green)"}">${pending}</div><div class="card-sub">${state.reminders.filter((r) => r.enabled).length} active reminders</div></div>
+      <div class="card card-tight tilt-card"><div class="kpi-label">Unread Emails</div><div class="kpi-value">${state.emails.filter((e) => !e.read).length}</div><div class="card-sub">${state.emails.filter((e) => e.verdict === "fake_spam").length} spam flagged</div></div>
     </div>
 
     <div class="grid grid-2">
@@ -507,11 +514,19 @@ function renderToday() {
     </div>`;
 }
 
+function estimateReadMin(item) {
+  const words = `${item.title || ""} ${item.summary || ""}`.trim().split(/\s+/).length;
+  return Math.max(1, Math.round(words / 45) + 1);
+}
+
 function renderNews() {
   const w = weatherState.data;
+  const featured = newsState.items[0] || null;
+  const secondary = newsState.items.slice(1, 4);
+  const rest = newsState.items.slice(4);
   return `
     <div class="grid grid-2" style="margin-bottom:16px">
-      <div class="card">
+      <div class="card tilt-card">
         <div class="card-header">
           <div><h2 class="card-title">Live Weather</h2><p class="card-sub">${w ? `${esc(w.city)} • Updated ${esc(weatherState.updatedAt)}` : "Powered by Open-Meteo (online feature)"}</p></div>
           <button class="btn btn-sm" data-action="refresh-weather">${weatherState.loading ? "Loading…" : "Refresh"}</button>
@@ -527,9 +542,9 @@ function renderNews() {
         </form>
       </div>
 
-      <div class="card">
+      <div class="card tilt-card">
         <div class="card-header">
-          <div><h2 class="card-title">Live News Generator</h2><p class="card-sub">Requires internet. Bookmarked stories stay readable offline.</p></div>
+          <div><h2 class="card-title">Editorial News Desk</h2><p class="card-sub">Requires internet. Bookmarked stories stay readable offline.</p></div>
           <span class="badge ${navigator.onLine ? "badge-green" : "badge-amber"}">${navigator.onLine ? "Online" : "Offline"}</span>
         </div>
         <form id="news-form" style="display:flex;gap:8px;margin-bottom:10px">
@@ -544,31 +559,54 @@ function renderNews() {
 
     ${newsState.error ? `<div class="card" style="margin-bottom:16px;border-color:rgba(245,158,11,0.4)"><div class="badge badge-amber">${esc(newsState.error)}</div></div>` : ""}
 
+    ${featured ? `
+      <div class="editorial-grid">
+        <article class="editorial-hero tilt-card" data-open-article-src="live" data-open-article-idx="0">
+          <span class="eyebrow">Featured Story • ${esc(featured.category || "News")}</span>
+          <h2 class="editorial-hero-title">${esc(featured.title)}</h2>
+          <p class="card-sub" style="max-width:58ch;margin-bottom:12px">${esc(featured.summary || "")}</p>
+          <div class="btn-row">
+            <span class="badge">${esc(featured.source)}</span>
+            <span class="badge">${esc(featured.publishedAt)}</span>
+            <span class="badge badge-blue">${estimateReadMin(featured)} min read</span>
+          </div>
+        </article>
+        <div class="editorial-side">
+          ${secondary.map((item, i) => `
+            <article class="editorial-secondary tilt-card" data-open-article-src="live" data-open-article-idx="${i + 1}">
+              <div class="eyebrow" style="margin-bottom:4px">${esc(item.source)} • ${estimateReadMin(item)} min read</div>
+              <h3>${esc(item.title)}</h3>
+              <div class="list-meta">${esc(item.publishedAt)}</div>
+            </article>`).join("")}
+        </div>
+      </div>` : ""}
+
     <div class="card" style="margin-bottom:16px">
       <div class="card-header">
-        <div><h2 class="card-title">Live Headlines (${newsState.items.length})</h2><p class="card-sub">${newsState.updatedAt ? `Updated ${esc(newsState.updatedAt)}` : "Generate a feed above to fetch live stories"}</p></div>
+        <div><h2 class="card-title">${rest.length ? `More Headlines (${rest.length})` : `Live Headlines (${newsState.items.length})`}</h2><p class="card-sub">${newsState.updatedAt ? `Updated ${esc(newsState.updatedAt)} • Click any headline for the distraction-free reader` : "Generate a feed above to fetch live stories"}</p></div>
       </div>
       <div class="list">
-        ${newsState.items.map((item) => {
+        ${rest.map((item, i) => {
+          const idx = i + 4;
           const saved = state.savedNews.some((s) => s.url === item.url && s.title === item.title);
-          return `<div class="list-item">
+          return `<div class="list-item" style="cursor:pointer" data-open-article-src="live" data-open-article-idx="${idx}">
             <div class="list-main">
-              <div class="list-title"><a href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a></div>
-              <div class="list-meta">${esc(item.source)} • ${esc(item.publishedAt)}</div>
+              <div class="list-title">${esc(item.title)}</div>
+              <div class="list-meta">${esc(item.source)} • ${esc(item.publishedAt)} • ${estimateReadMin(item)} min read</div>
               ${item.summary ? `<div class="list-meta" style="margin-top:4px">${esc(item.summary)}</div>` : ""}
             </div>
             <button class="btn btn-sm ${saved ? "" : "btn-primary"}" data-save-news="${esc(item.id)}" ${saved ? "disabled" : ""}>${saved ? "Saved" : "Save"}</button>
           </div>`;
-        }).join("") || `<div class="empty-state">${newsState.loading ? "Fetching live publisher headlines…" : "Tap Generate to fetch live news stories."}</div>`}
+        }).join("") || (!featured ? `<div class="empty-state">${newsState.loading ? "Fetching live publisher headlines…" : "Tap Generate to fetch live news stories."}</div>` : "")}
       </div>
     </div>
 
     <div class="card">
       <div class="card-header"><div><h2 class="card-title">Saved News (Offline Ready • ${state.savedNews.length})</h2><p class="card-sub">Always available on your device without internet.</p></div></div>
       <div class="list">
-        ${state.savedNews.map((n) => `<div class="list-item">
+        ${state.savedNews.map((n, i) => `<div class="list-item" style="cursor:pointer" data-open-article-src="saved" data-open-article-idx="${i}">
           <div class="list-main">
-            <div class="list-title">${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>` : esc(n.title)}</div>
+            <div class="list-title">${esc(n.title)}</div>
             <div class="list-meta">${esc(n.source)} • ${esc(n.publishedAt || "")}</div>
             ${n.summary ? `<div class="list-meta" style="margin-top:4px">${esc(n.summary)}</div>` : ""}
           </div>
@@ -1039,9 +1077,9 @@ function render() {
   const navEl = document.getElementById("nav-list");
   if (navEl) {
     navEl.innerHTML = TABS.map((t) => `
-      <button class="nav-item ${activeTab === t.key ? "active" : ""}" data-nav="${t.key}">
+      <button class="nav-item ${activeTab === t.key ? "active" : ""}" data-nav="${t.key}" title="${esc(t.label)}">
         ${ICONS[t.icon]}
-        <span>${esc(t.label)}</span>
+        <span class="nav-label">${esc(t.label)}</span>
         ${t.key === "alerts" && pending > 0 ? `<span class="nav-badge">${pending}</span>` : ""}
       </button>`).join("");
   }
@@ -1093,6 +1131,138 @@ function render() {
     const log = document.getElementById("chat-log");
     if (log) log.scrollTop = log.scrollHeight;
   }
+  renderArticleReader();
+}
+
+/* ---------- Editorial Article Reader Overlay ---------- */
+function openArticleReader(source, index) {
+  const list = source === "saved" ? state.savedNews : newsState.items;
+  const item = list[index];
+  if (!item) return;
+  articleReader = { ...articleReader, open: true, item, index, list, savedScrollY: window.scrollY };
+  renderArticleReader();
+}
+
+function closeArticleReader() {
+  if (!articleReader.open) return;
+  const scrollY = articleReader.savedScrollY || 0;
+  articleReader.open = false;
+  articleReader.item = null;
+  renderArticleReader();
+  window.scrollTo({ top: scrollY, behavior: "instant" });
+}
+
+function renderArticleReader() {
+  const root = document.getElementById("article-reader-root");
+  if (!root) return;
+  if (!articleReader.open || !articleReader.item) { root.innerHTML = ""; return; }
+  const item = articleReader.item;
+  const saved = state.savedNews.some((s) => s.url === item.url && s.title === item.title);
+  const themeCls = articleReader.theme === "sepia" ? "theme-sepia" : articleReader.theme === "light" ? "theme-light" : "";
+  const paragraphs = String(item.summary || "Open the original publisher link below to read the full story.").split(/\n+|(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
+
+  root.innerHTML = `
+    <div class="article-progress" id="article-progress"></div>
+    <div class="article-overlay ${themeCls}" id="article-overlay" role="dialog" aria-modal="true" aria-label="${esc(item.title)}">
+      <div class="article-topbar">
+        <button class="btn btn-sm" id="art-close">← Back to Feed</button>
+        <div class="btn-row">
+          <button class="btn btn-sm" id="art-font-dec" title="Smaller text">A-</button>
+          <button class="btn btn-sm" id="art-font-inc" title="Larger text">A+</button>
+          <button class="btn btn-sm" id="art-theme">${esc(articleReader.theme)}</button>
+          <button class="btn btn-sm ${saved ? "" : "btn-primary"}" id="art-save" ${saved ? "disabled" : ""}>${saved ? "Saved" : "Bookmark"}</button>
+          <button class="btn btn-sm" id="art-share">Share</button>
+          ${articleReader.index > 0 ? `<button class="btn btn-sm" id="art-prev">Prev</button>` : ""}
+          ${articleReader.index < articleReader.list.length - 1 ? `<button class="btn btn-sm" id="art-next">Next</button>` : ""}
+        </div>
+      </div>
+      <article class="article-inner">
+        <div class="eyebrow">${esc(item.category || "Editorial")} • ${estimateReadMin(item)} min read</div>
+        <h1 class="article-headline">${esc(item.title)}</h1>
+        <div class="btn-row" style="margin-bottom:22px">
+          <span class="badge">${esc(item.source || "Publisher")}</span>
+          <span class="badge">${esc(item.publishedAt || "")}</span>
+        </div>
+        <div class="article-body" style="font-size:${articleReader.fontSize}px">
+          ${paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}
+          ${item.url ? `<div style="margin-top:28px;padding-top:18px;border-top:1px solid var(--border)"><a class="btn btn-primary" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Read Full Article at Publisher ↗</a></div>` : ""}
+        </div>
+      </article>
+    </div>`;
+
+  const ov = document.getElementById("article-overlay");
+  const bar = document.getElementById("article-progress");
+  ov.onscroll = () => {
+    const max = Math.max(1, ov.scrollHeight - ov.clientHeight);
+    bar.style.width = `${Math.min(100, Math.round((ov.scrollTop / max) * 100))}%`;
+  };
+  document.getElementById("art-close").onclick = closeArticleReader;
+  document.getElementById("art-font-dec").onclick = () => { articleReader.fontSize = Math.max(14, articleReader.fontSize - 2); renderArticleReader(); };
+  document.getElementById("art-font-inc").onclick = () => { articleReader.fontSize = Math.min(26, articleReader.fontSize + 2); renderArticleReader(); };
+  document.getElementById("art-theme").onclick = () => {
+    const order = ["dark", "sepia", "light"];
+    articleReader.theme = order[(order.indexOf(articleReader.theme) + 1) % order.length];
+    renderArticleReader();
+  };
+  document.getElementById("art-save").onclick = () => {
+    if (!saved) { state.savedNews.unshift({ ...item, id: uid() }); persistAndRender(); showToast("Bookmarked for offline reading"); }
+  };
+  document.getElementById("art-share").onclick = () => {
+    if (navigator.share && item.url) navigator.share({ title: item.title, url: item.url }).catch(() => {});
+    else if (item.url) { navigator.clipboard?.writeText(item.url); showToast("Article link copied"); }
+  };
+  const prevBtn = document.getElementById("art-prev");
+  if (prevBtn) prevBtn.onclick = () => openArticleReader(articleReader.list === state.savedNews ? "saved" : "live", articleReader.index - 1);
+  const nextBtn = document.getElementById("art-next");
+  if (nextBtn) nextBtn.onclick = () => openArticleReader(articleReader.list === state.savedNews ? "saved" : "live", articleReader.index + 1);
+}
+
+/* ---------- Command Palette (Ctrl+K) ---------- */
+function getCommands() {
+  return [
+    ...TABS.map((t) => ({ label: `Go to ${t.label}`, tag: "Navigate", run: () => openTab(t.key) })),
+    { label: "Toggle Dark / Light Theme", tag: "Action", run: () => { state.profile.themeMode = state.profile.themeMode === "dark" ? "light" : "dark"; persistAndRender(); } },
+    { label: "Toggle Sidebar Collapse", tag: "Action", run: toggleSidebarCollapse },
+    { label: "Start / Pause Focus Timer", tag: "Focus", run: () => { openTab("today"); timer.running ? pauseTimer() : startTimer(); } },
+    { label: "Refresh Live News & Weather", tag: "News", run: () => { openTab("news"); fetchLiveWeather(); fetchLiveNews(); } },
+    { label: "Sync Gmail Inbox", tag: "Gmail", run: () => { openTab("inbox"); getGmailCtrl().syncMessages({ incremental: true }); } },
+    { label: "Lock / Open Email Vault", tag: "Security", run: () => { if (vaultUnlocked) { vaultUnlocked = false; render(); showToast("Vault locked"); } else openTab("inbox"); } },
+  ];
+}
+function openCmdPalette() {
+  cmdOpen = true; cmdQuery = ""; cmdIndex = 0;
+  document.getElementById("cmd-backdrop")?.classList.remove("hidden");
+  const inp = document.getElementById("cmd-input");
+  if (inp) { inp.value = ""; inp.focus(); }
+  renderCmdResults();
+}
+function closeCmdPalette() {
+  cmdOpen = false;
+  document.getElementById("cmd-backdrop")?.classList.add("hidden");
+}
+function renderCmdResults() {
+  const el = document.getElementById("cmd-results");
+  if (!el) return;
+  const q = cmdQuery.trim().toLowerCase();
+  const list = getCommands().filter((c) => !q || `${c.label} ${c.tag}`.toLowerCase().includes(q));
+  if (cmdIndex >= list.length) cmdIndex = 0;
+  el.innerHTML = list.map((c, i) => `<button class="cmd-item ${i === cmdIndex ? "active" : ""}" data-cmd-idx="${i}"><span>${esc(c.label)}</span><span class="badge">${esc(c.tag)}</span></button>`).join("") || `<div class="empty-state">No matching commands.</div>`;
+  el.querySelectorAll("[data-cmd-idx]").forEach((btn) => {
+    btn.onclick = () => { const c = list[Number(btn.dataset.cmdIdx)]; closeCmdPalette(); c?.run(); };
+  });
+}
+
+function toggleSidebarCollapse() {
+  const shell = document.getElementById("app-shell");
+  if (!shell) return;
+  const collapsed = shell.classList.toggle("sidebar-collapsed");
+  localStorage.setItem("dtd_sidebar_collapsed", collapsed ? "1" : "0");
+}
+
+function updateLiveClock() {
+  const el = document.getElementById("live-clock");
+  if (!el) return;
+  el.textContent = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 /* ---------- Timer Controls ---------- */
@@ -1269,12 +1439,19 @@ document.addEventListener("click", (e) => {
 
   const saveNews = e.target.closest("[data-save-news]");
   if (saveNews) {
+    e.stopPropagation();
     const item = newsState.items.find((n) => n.id === saveNews.dataset.saveNews);
     if (item) { state.savedNews.unshift({ ...item, id: uid() }); persistAndRender(); showToast("Saved for offline reading"); }
     return;
   }
   const delSaved = e.target.closest("[data-del-saved-news]");
-  if (delSaved) { state.savedNews = state.savedNews.filter((n) => n.id !== delSaved.dataset.delSavedNews); persistAndRender(); return; }
+  if (delSaved) { e.stopPropagation(); state.savedNews = state.savedNews.filter((n) => n.id !== delSaved.dataset.delSavedNews); persistAndRender(); return; }
+
+  const openArt = e.target.closest("[data-open-article-idx]");
+  if (openArt) {
+    openArticleReader(openArt.dataset.openArticleSrc || "live", Number(openArt.dataset.openArticleIdx));
+    return;
+  }
 
   const eFilter = e.target.closest("[data-email-filter]");
   if (eFilter) { emailFilter = eFilter.dataset.emailFilter; render(); return; }
@@ -1521,6 +1698,61 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   };
   document.getElementById("menu-btn").innerHTML = ICONS.menu;
+  document.getElementById("sidebar-collapse-btn").onclick = toggleSidebarCollapse;
+  if (localStorage.getItem("dtd_sidebar_collapsed") === "1") {
+    document.getElementById("app-shell").classList.add("sidebar-collapsed");
+  }
+  document.getElementById("cmd-trigger").onclick = openCmdPalette;
+  document.getElementById("cmd-backdrop").onclick = (ev) => { if (ev.target.id === "cmd-backdrop") closeCmdPalette(); };
+  document.getElementById("cmd-input").oninput = (ev) => { cmdQuery = ev.target.value; cmdIndex = 0; renderCmdResults(); };
+
+  // Global keyboard shortcuts (Ctrl+K Command Palette, Esc closes overlays)
+  document.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k") {
+      ev.preventDefault();
+      cmdOpen ? closeCmdPalette() : openCmdPalette();
+      return;
+    }
+    if (ev.key === "Escape") {
+      if (cmdOpen) { closeCmdPalette(); return; }
+      if (articleReader.open) { closeArticleReader(); return; }
+      if (gmailCtrl?.selectedId) { gmailCtrl.closeReaderSmoothly(); return; }
+    }
+    if (cmdOpen && (ev.key === "ArrowDown" || ev.key === "ArrowUp" || ev.key === "Enter")) {
+      const q = cmdQuery.trim().toLowerCase();
+      const list = getCommands().filter((c) => !q || `${c.label} ${c.tag}`.toLowerCase().includes(q));
+      if (!list.length) return;
+      if (ev.key === "ArrowDown") { ev.preventDefault(); cmdIndex = (cmdIndex + 1) % list.length; renderCmdResults(); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); cmdIndex = (cmdIndex - 1 + list.length) % list.length; renderCmdResults(); }
+      else if (ev.key === "Enter") { ev.preventDefault(); const c = list[cmdIndex]; closeCmdPalette(); c?.run(); }
+    }
+  });
+
+  // Subtle GPU-accelerated 3D tilt tracking on desktop only
+  const canTilt = window.matchMedia("(hover: hover) and (pointer: fine)").matches && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (canTilt) {
+    document.addEventListener("pointermove", (ev) => {
+      const card = ev.target.closest?.(".tilt-card");
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      const x = ev.clientX - r.left;
+      const y = ev.clientY - r.top;
+      const rx = ((y / r.height) - 0.5) * -4.2;
+      const ry = ((x / r.width) - 0.5) * 4.2;
+      card.style.setProperty("--mx", `${x}px`);
+      card.style.setProperty("--my", `${y}px`);
+      card.style.transform = `perspective(950px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`;
+    });
+    document.addEventListener("pointerout", (ev) => {
+      const card = ev.target.closest?.(".tilt-card");
+      if (card && !card.contains(ev.relatedTarget)) {
+        card.style.transform = "";
+      }
+    });
+  }
+
+  updateLiveClock();
+  setInterval(updateLiveClock, 15000);
 
   window.addEventListener("online", () => { updateNetworkStatus(); showToast("Back online — live news & weather ready"); });
   window.addEventListener("offline", () => { updateNetworkStatus(); showToast("Offline mode — local workspace active"); });

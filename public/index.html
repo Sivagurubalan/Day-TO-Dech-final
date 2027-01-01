@@ -6,9 +6,9 @@
     <title>Day-2-Dech — One Life, One Ecosystem</title>
     <meta
       name="description"
-      content="Offline-first personal workspace web app for daily focus, PIN-protected email vault, live news & weather, escalating alerts, rituals, and insights."
+      content="Premium digital ecosystem for daily focus, AI-powered Gmail security & phishing detection, editorial news reading, escalating alerts, rituals, and insights."
     />
-    <meta name="theme-color" content="#0A0A0A" />
+    <meta name="theme-color" content="#06070A" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Day-2-Dech" />
@@ -18,14 +18,18 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,400;1,500;1,600&family=Urbanist:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,500&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <div class="ambient-glow" aria-hidden="true"></div>
-    <div class="app-shell">
+    <div class="ambient-layer" aria-hidden="true">
+      <div class="ambient-orb orb-1"></div>
+      <div class="ambient-orb orb-2"></div>
+    </div>
+
+    <div class="app-shell" id="app-shell">
       <div class="drawer-backdrop" id="drawer-backdrop"></div>
 
       <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
@@ -35,13 +39,15 @@
           </div>
           <div class="brand-meta">
             <div class="brand-name">Day-2-Dech</div>
-            <div class="brand-sub">Offline-First Web App</div>
+            <div class="brand-sub">One Life, One Ecosystem</div>
           </div>
+          <button class="collapse-btn" id="sidebar-collapse-btn" type="button" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
         </div>
         <nav class="nav-list" id="nav-list"></nav>
         <div class="sidebar-footer">
-          <div>Data stored privately in your browser.</div>
-          <div>Online only for live news &amp; weather.</div>
+          <div class="footer-note">Private browser storage + live online news, weather &amp; Gmail OAuth.</div>
         </div>
       </aside>
 
@@ -49,7 +55,13 @@
         <header class="topbar">
           <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Open menu"></button>
           <div class="topbar-title" id="topbar-title">Today</div>
+          <button class="cmd-trigger" id="cmd-trigger" type="button" aria-label="Open command palette">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span>Jump to anything…</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <div class="topbar-spacer"></div>
+          <div class="live-clock mono" id="live-clock" aria-live="off"></div>
           <div class="status-pill" id="net-pill" role="status">
             <span class="status-dot"></span><span>Online</span>
           </div>
@@ -62,6 +74,21 @@
 
       <nav class="bottombar" id="bottombar" aria-label="Quick navigation"></nav>
     </div>
+
+    <!-- Command Palette Modal (Ctrl+K) -->
+    <div class="cmd-backdrop hidden" id="cmd-backdrop" role="dialog" aria-modal="true" aria-label="Command Palette">
+      <div class="cmd-dialog">
+        <div class="cmd-input-row">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="cmd-input" type="text" placeholder="Type a command or workspace name…" autocomplete="off" />
+          <kbd>ESC</kbd>
+        </div>
+        <div class="cmd-results" id="cmd-results"></div>
+      </div>
+    </div>
+
+    <!-- Editorial Article Reader Overlay -->
+    <div id="article-reader-root"></div>
 
     <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 

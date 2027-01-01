@@ -100,6 +100,8 @@ export class GmailSecurityController {
     this.activeCategory = "all";
     this.search = "";
     this.selectedId = null;
+    this.lastFocusedId = null;
+    this.closingReader = false;
     this.selectedIds = new Set();
     this.showDetails = false;
     this.assistantBusy = false;
@@ -366,8 +368,8 @@ export class GmailSecurityController {
         <div class="card card-tight"><div class="kpi-label">Important</div><div class="kpi-value">${importantCount}</div></div>
       </div>
 
-      <!-- Gmail-Style Workspace -->
-      <div class="gmail-layout">
+      <!-- Gmail-Style Workspace (recedes with depth-of-field when reading) -->
+      <div class="gmail-layout ${selected ? "receded" : ""}">
         <!-- Category Sidebar -->
         <aside class="gmail-cats card card-tight">
           ${GMAIL_CATEGORIES.map((c) => {
@@ -379,30 +381,31 @@ export class GmailSecurityController {
           }).join("")}
         </aside>
 
-        <!-- Email List + Search -->
+        <!-- Lightweight Apple Mail / Superhuman Email List -->
         <section class="card card-tight gmail-list-pane">
           <form id="gmail-search-form" style="display:flex;gap:8px;margin-bottom:12px">
             <input class="input" name="q" placeholder="Search Gmail (sender, subject, phishing)…" value="${esc(this.search)}" />
             <button class="btn btn-sm" type="submit">Search</button>
           </form>
-          <div class="list">
+          <div class="gmail-mail-list">
             ${filtered.map((m) => {
               const s = senderDisplay(m.from);
               const a = m.analysis || { threatLevel: "Safe", threatScore: 0, category: "primary" };
-              const active = m.id === this.selectedId;
-              return `<div class="list-item ${m.isUnread ? "unread" : ""} ${active ? "selected" : ""}" style="cursor:pointer" data-gmail-open="${esc(m.id)}">
+              const active = m.id === this.selectedId || m.id === this.lastFocusedId;
+              return `<div class="gmail-row ${m.isUnread ? "unread" : ""} ${active ? "focused" : ""}" data-gmail-open="${esc(m.id)}">
                 <div class="gmail-avatar">${esc(initials(s.name))}</div>
                 <div class="list-main">
                   <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
                     <span class="list-title" style="margin:0;font-weight:${m.isUnread ? "700" : "500"}">${esc(s.name)}</span>
                     <span class="card-sub" style="margin:0;white-space:nowrap">${esc(new Date(m.dateMs || Date.now()).toLocaleDateString())}</span>
                   </div>
-                  <div style="font-size:0.88rem;font-weight:${m.isUnread ? "600" : "400"};margin:2px 0">${esc(m.subject)}</div>
+                  <div style="font-size:0.89rem;font-weight:${m.isUnread ? "600" : "400"};margin:2px 0">${esc(m.subject)}</div>
                   <div class="list-meta" style="display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden">${esc(m.snippet)}</div>
                   <div class="btn-row" style="margin-top:6px">
                     <span class="badge ${threatBadgeClass(a.threatLevel)}">${esc(a.threatLevel)} (${a.threatScore})</span>
                     <span class="badge">${esc(catLabel(a.category))}</span>
                     ${m.isStarred ? `<span class="badge badge-amber">★ Starred</span>` : ""}
+                    ${(m.attachments || []).length ? `<span class="badge">📎 ${m.attachments.length}</span>` : ""}
                   </div>
                 </div>
               </div>`;
@@ -412,7 +415,7 @@ export class GmailSecurityController {
         </section>
       </div>
 
-      <!-- Realistic Gmail-Like Sandboxed Email Reader -->
+      <!-- Cinematic Sandboxed Email Reading Overlay -->
       ${selected ? this.renderReader(selected) : ""}
 
       <!-- Suspicious Link Warning Modal -->
@@ -439,10 +442,11 @@ export class GmailSecurityController {
     const srcDoc = esc(buildSandboxedSrcDoc(msg));
 
     return `
-      <section class="card" style="margin-top:18px" id="gmail-reader">
+      <div class="cinematic-overlay-backdrop ${this.closingReader ? "closing" : ""}" data-gmail-backdrop="1">
+      <section class="cinematic-reader-sheet" id="gmail-reader" role="dialog" aria-modal="true" aria-label="${esc(msg.subject)}">
         <div class="card-header" style="flex-wrap:wrap">
           <div style="min-width:0;flex:1">
-            <h2 class="card-title" style="font-size:1.3rem">${esc(msg.subject)}</h2>
+            <h2 class="card-title" style="font-size:1.38rem;line-height:1.25">${esc(msg.subject)}</h2>
             <div class="btn-row" style="margin-top:8px">
               <span class="badge ${threatBadgeClass(a.threatLevel)}">${esc(a.threatLevel)} • Risk ${a.threatScore}/100</span>
               <span class="badge badge-blue">${esc(catLabel(a.category))}</span>
@@ -455,7 +459,7 @@ export class GmailSecurityController {
             <button class="btn btn-sm" data-gmail-msg-action="archive">Archive</button>
             <button class="btn btn-sm btn-danger" data-gmail-msg-action="spam">Spam</button>
             <button class="btn btn-sm btn-danger" data-gmail-msg-action="trash">Delete</button>
-            <button class="btn btn-sm" data-gmail-action="close-reader">Close</button>
+            <button class="btn btn-sm btn-primary" data-gmail-action="close-reader">← Back</button>
           </div>
         </div>
 
@@ -557,17 +561,33 @@ export class GmailSecurityController {
           ${this.assistantBusy ? `<div class="card-sub">Analyzing email safely…</div>` : ""}
           ${this.assistantAnswer ? `<div class="msg msg-assistant" style="max-width:100%">${esc(this.assistantAnswer)}</div>` : ""}
         </div>
-      </section>`;
+      </section>
+      </div>`;
+  }
+
+  closeReaderSmoothly() {
+    if (!this.selectedId || this.closingReader) return;
+    this.closingReader = true;
+    this.onRender();
+    setTimeout(() => {
+      this.lastFocusedId = this.selectedId;
+      this.selectedId = null;
+      this.closingReader = false;
+      this.assistantAnswer = null;
+      this.replyDraft = null;
+      this.onRender();
+    }, 240);
   }
 
   handleClick(e) {
+    if (e.target?.dataset?.gmailBackdrop === "1") { this.closeReaderSmoothly(); return true; }
     const gAction = e.target.closest("[data-gmail-action]")?.dataset.gmailAction;
     if (gAction === "connect") { this.connectGmail(); return true; }
     if (gAction === "disconnect") { this.disconnectGmail(); return true; }
     if (gAction === "sync-new") { this.syncMessages({ incremental: true }); return true; }
     if (gAction === "sync-reset") { this.syncMessages({ reset: true }); return true; }
     if (gAction === "load-more") { this.syncMessages({ loadMore: true }); return true; }
-    if (gAction === "close-reader") { this.selectedId = null; this.assistantAnswer = null; this.replyDraft = null; this.onRender(); return true; }
+    if (gAction === "close-reader") { this.closeReaderSmoothly(); return true; }
     if (gAction === "toggle-details") { this.showDetails = !this.showDetails; this.onRender(); return true; }
     if (gAction === "cancel-reply") { this.replyDraft = null; this.onRender(); return true; }
     if (gAction === "cancel-link") { this.pendingLinkWarning = null; this.onRender(); return true; }
@@ -578,13 +598,14 @@ export class GmailSecurityController {
     const openId = e.target.closest("[data-gmail-open]")?.dataset.gmailOpen;
     if (openId) {
       this.selectedId = openId;
+      this.lastFocusedId = openId;
+      this.closingReader = false;
       this.assistantAnswer = null;
       this.replyDraft = null;
       this.showDetails = false;
       const msg = this.messages.find((m) => m.id === openId);
       if (msg && msg.isUnread) this.performAction(openId, "mark_read");
       this.onRender();
-      setTimeout(() => document.getElementById("gmail-reader")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
       return true;
     }
 
