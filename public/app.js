@@ -779,42 +779,40 @@ function renderProfile() {
   const notif = state.profile.notifications || { suspicious: true, highRisk: true, sync: true, general: true };
 
   return `
-    <!-- Profile Header: Circular photo LEFT, Name + Gmail + Verified RIGHT -->
-    <div class="card" style="margin-bottom:18px;display:flex;align-items:center;gap:22px;flex-wrap:wrap">
-      <div class="profile-hero-avatar">${avatarHtml(prof, displayName)}</div>
-      <div style="min-width:0;flex:1">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <h2 class="card-title" style="font-size:1.65rem">${esc(displayName)}</h2>
-          ${auth.connected ? `<span class="badge badge-green">Verified</span>` : `<span class="badge badge-amber">Not Connected</span>`}
+    <!-- Unified Profile Card matching exact reference structure -->
+    <form class="profile-ref-card" id="profile-display-name-form">
+      <div class="profile-ref-top">
+        <div class="profile-hero-avatar">
+          <div class="profile-hero-avatar-inner">${avatarHtml(prof, displayName)}</div>
         </div>
-        <div class="card-sub" style="margin-top:4px;font-size:0.92rem">${esc(email)}</div>
-        <div class="card-sub" style="font-size:0.78rem;margin-top:4px">${auth.connected ? "Connected via official Google OAuth 2.0" : "Sign in with Google to sync your verified account"}</div>
+        <div style="min-width:0;flex:1">
+          <h2 class="profile-ref-name">${esc(displayName)}</h2>
+          <p class="profile-ref-email">${esc(email)}</p>
+          <div class="profile-ref-pills">
+            <span class="profile-pill-outline">${auth.connected ? "Google Verified" : "Local Account"}</span>
+            <span class="profile-pill-muted">${auth.connected ? "OAuth 2.0 Connected" : "Not Connected"}</span>
+          </div>
+        </div>
       </div>
-      <div class="btn-row">
+
+      <div class="profile-ref-fields">
+        <div>
+          <label class="profile-ref-label" for="prof-display-name">Display Name</label>
+          <input class="profile-ref-input" id="prof-display-name" name="displayName" value="${esc(displayName)}" placeholder="Your display name" required />
+        </div>
+        <div>
+          <label class="profile-ref-label" for="prof-primary-email">Primary Email</label>
+          <input class="profile-ref-input" id="prof-primary-email" value="${esc(email)}" readonly aria-readonly="true" style="cursor:default;opacity:0.9" />
+        </div>
+      </div>
+
+      <div class="btn-row" style="justify-content:flex-end;margin-top:24px">
         ${auth.connected
-          ? `<button class="btn btn-sm btn-danger" data-action="confirm-disconnect">Disconnect Google</button>`
-          : `<button class="btn btn-sm btn-primary" data-gmail-action="connect" ${!auth.configured ? "disabled" : ""}>Continue with Google</button>`}
+          ? `<button class="btn btn-sm btn-danger" type="button" data-action="confirm-disconnect">Disconnect Google</button>`
+          : `<button class="btn btn-sm" type="button" data-gmail-action="connect" ${!auth.configured ? "disabled" : ""}>Continue with Google</button>`}
+        <button class="btn btn-sm btn-primary" type="submit">Save Changes</button>
       </div>
-    </div>
-
-    <!-- Two-Column Information Cards: DISPLAY NAME & PRIMARY EMAIL -->
-    <div class="grid grid-2" style="margin-bottom:18px">
-      <form class="card" id="profile-display-name-form">
-        <label class="kpi-label" style="display:block;margin-bottom:10px">DISPLAY NAME</label>
-        <div style="display:flex;gap:8px">
-          <input class="input" name="displayName" value="${esc(displayName)}" placeholder="Your display name" required />
-          <button class="btn btn-primary btn-sm" type="submit">Save</button>
-        </div>
-      </form>
-
-      <div class="card">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-          <label class="kpi-label">PRIMARY EMAIL</label>
-          ${auth.connected ? `<span class="badge badge-green">Verified</span>` : `<span class="badge">Unlinked</span>`}
-        </div>
-        <input class="input mono" value="${esc(email)}" readonly aria-readonly="true" style="opacity:0.85;cursor:default" />
-      </div>
-    </div>
+    </form>
 
     <div class="grid grid-2">
       <div class="card">
