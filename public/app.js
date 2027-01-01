@@ -150,16 +150,48 @@ function updateNetworkStatus() {
   pill.innerHTML = `<span class="status-dot ${online ? "" : "offline"}"></span><span>${online ? "Online" : "Offline"}</span>`;
 }
 
+let pageSwitchTimer = null;
 function openTab(key) {
-  activeTab = key;
   document.getElementById("sidebar")?.classList.remove("open");
   document.getElementById("drawer-backdrop")?.classList.remove("open");
-  if (key === "news" && !newsState.items.length && navigator.onLine && !newsState.loading) {
-    fetchLiveWeather();
-    fetchLiveNews();
+
+  const meta = TABS.find((t) => t.key === key) || TABS[0];
+  const loader = document.getElementById("page-loader");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const commitSwitch = () => {
+    activeTab = key;
+    if (key === "news" && !newsState.items.length && navigator.onLine && !newsState.loading) {
+      fetchLiveWeather();
+      fetchLiveNews();
+    }
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  if (key === activeTab || !loader || reducedMotion) {
+    commitSwitch();
+    return;
   }
-  render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+
+  clearTimeout(pageSwitchTimer);
+  const iconEl = document.getElementById("page-loader-icon");
+  const titleEl = document.getElementById("page-loader-title");
+  if (iconEl) iconEl.innerHTML = ICONS[meta.icon] || "";
+  if (titleEl) titleEl.textContent = `Opening ${meta.label}…`;
+
+  loader.classList.remove("hidden");
+  loader.setAttribute("aria-hidden", "false");
+  requestAnimationFrame(() => loader.classList.add("show"));
+
+  pageSwitchTimer = setTimeout(() => {
+    commitSwitch();
+    setTimeout(() => {
+      loader.classList.remove("show");
+      loader.setAttribute("aria-hidden", "true");
+      setTimeout(() => loader.classList.add("hidden"), 200);
+    }, 180);
+  }, 190);
 }
 
 /* ---------- Live Online Features (Weather + News) ---------- */
