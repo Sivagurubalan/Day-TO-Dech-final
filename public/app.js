@@ -482,8 +482,9 @@ function renderToday() {
 
   return `
     <div class="hero-card">
+      <div class="hero-aperture" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
       <p class="eyebrow">One Life, One Ecosystem</p>
-      <h1 class="hero-heading">${greeting}, <span class="serif-italic">${esc(state.profile.displayName)}</span></h1>
+      <h1 class="hero-heading">${greeting}, <span class="serif-italic gold-shimmer">${esc(state.profile.displayName)}</span></h1>
       <p class="card-sub">Offline-first personal workspace. Only live Smart News and online Email analysis need internet.</p>
       ${state.profile.dailyQuoteEnabled ? `
         <div class="quote-box" style="margin-top:16px">
@@ -1756,6 +1757,26 @@ window.addEventListener("DOMContentLoaded", () => {
       else if (ev.key === "ArrowUp") { ev.preventDefault(); cmdIndex = (cmdIndex - 1 + list.length) % list.length; renderCmdResults(); }
       else if (ev.key === "Enter") { ev.preventDefault(); const c = list[cmdIndex]; closeCmdPalette(); c?.run(); }
     }
+  });
+
+  // Cursor-tracking glow & click ripple on primary gold buttons
+  document.addEventListener("pointermove", (ev) => {
+    const btn = ev.target.closest?.(".btn-primary");
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    btn.style.setProperty("--gx", `${ev.clientX - r.left}px`);
+    btn.style.setProperty("--gy", `${ev.clientY - r.top}px`);
+  }, { passive: true });
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target.closest?.(".btn-primary");
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const rip = document.createElement("span");
+    rip.className = "btn-ripple";
+    rip.style.left = `${ev.clientX - r.left}px`;
+    rip.style.top = `${ev.clientY - r.top}px`;
+    btn.appendChild(rip);
+    setTimeout(() => rip.remove(), 580);
   });
 
   // Subtle GPU-accelerated 3D tilt tracking on desktop only
