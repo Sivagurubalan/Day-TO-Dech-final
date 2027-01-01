@@ -19,7 +19,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|icons/|assets/|styles\\.css|app\\.js|store\\.js|gmail-ui\\.js|gold-bg\\.js|india-locations\\.js|stories-ui\\.js|manifest\\.json|service-worker\\.js|offline\\.html).*)",
+      "source": "/((?!api/|icons/|assets/|styles\\.css|app\\.js|store\\.js|gmail-ui\\.js|gold-bg\\.js|india-locations\\.js|stories-ui\\.js|privacy\\.html|terms\\.html|manifest\\.json|service-worker\\.js|offline\\.html).*)",
       "destination": "/index.html"
     }
   ]

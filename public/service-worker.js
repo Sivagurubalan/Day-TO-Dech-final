@@ -1,5 +1,5 @@
 /* Day-2-Dech Service Worker — Offline-First Web App Caching */
-const CACHE_VERSION = "v5.1.0";
+const CACHE_VERSION = "v5.2.0";
 const STATIC_CACHE = `daytodech-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `daytodech-runtime-${CACHE_VERSION}`;
 
