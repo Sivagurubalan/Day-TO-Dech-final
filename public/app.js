@@ -175,9 +175,7 @@ function openTab(key) {
   }
 
   clearTimeout(pageSwitchTimer);
-  const iconEl = document.getElementById("page-loader-icon");
   const titleEl = document.getElementById("page-loader-title");
-  if (iconEl) iconEl.innerHTML = ICONS[meta.icon] || "";
   if (titleEl) titleEl.textContent = `Opening ${meta.label}…`;
 
   loader.classList.remove("hidden");
