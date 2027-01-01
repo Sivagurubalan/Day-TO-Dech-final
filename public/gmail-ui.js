@@ -88,9 +88,10 @@ function buildSandboxedSrcDoc(msg) {
 }
 
 export class GmailSecurityController {
-  constructor({ onRender, onToast }) {
+  constructor({ onRender, onToast, onAuthChange }) {
     this.onRender = onRender;
     this.onToast = onToast;
+    this.onAuthChange = onAuthChange || (() => {});
     this.auth = { loading: true, configured: false, connected: false, aiEnabled: false, profile: null, requiredEnvVars: [] };
     this.messages = [];
     this.nextPageToken = null;
@@ -133,6 +134,7 @@ export class GmailSecurityController {
       };
     }
     this.onRender();
+    this.onAuthChange(this.auth);
   }
 
   connectGmail() {
@@ -154,6 +156,7 @@ export class GmailSecurityController {
       this.onToast("Failed to disconnect cleanly");
     }
     this.onRender();
+    this.onAuthChange(this.auth);
   }
 
   async syncMessages({ reset = false, loadMore = false, incremental = false } = {}) {
@@ -224,6 +227,7 @@ export class GmailSecurityController {
       this.onToast(err.message || "Failed to sync action with Gmail");
     }
     this.onRender();
+    this.onAuthChange(this.auth);
   }
 
   async runAssistant(task) {
@@ -260,6 +264,7 @@ export class GmailSecurityController {
     const starter = mode === "forward" ? `\n\n---------- Forwarded message ---------\nFrom: ${msg.from}\nDate: ${msg.date}\nSubject: ${msg.subject}\n\n${msg.textBody || msg.snippet}` : "";
     this.replyDraft = { to, subject: `${prefix}${msg.subject}`, body: starter, threadId: mode === "forward" ? null : msg.threadId, mode };
     this.onRender();
+    this.onAuthChange(this.auth);
   }
 
   async sendApprovedReply() {
@@ -290,32 +295,38 @@ export class GmailSecurityController {
       return `<div class="card"><div class="empty-state">Checking secure Google OAuth session…</div></div>`;
     }
 
-    // Disconnected or unconfigured state — honest setup instructions, zero fake auth!
+    // Disconnected or unconfigured state — official Google OAuth 2.0 Sign-In card (zero fake auth!)
     if (!this.auth.connected) {
+      const oauthErr = new URLSearchParams(window.location.search).get("oauth_error");
+      const errMap = {
+        access_denied: "Google denied access (403). Make sure your Gmail address is added to Test users in Google Cloud Console.",
+        invalid_state: "Security verification failed (invalid OAuth state). Please try again.",
+        token_exchange_failed: "Google token exchange failed. Check GOOGLE_CLIENT_SECRET and redirect URI in Vercel.",
+        not_configured: "Google OAuth is not configured on the backend yet.",
+      };
+      const googleG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29A7.12 7.12 0 0 1 4.9 12c0-.8.14-1.56.37-2.29V6.62H1.29A11.96 11.96 0 0 0 0 12c0 1.92.46 3.74 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>`;
+
       return `
-        <div class="card" style="margin-bottom:18px">
-          <div class="card-header" style="flex-wrap:wrap">
-            <div>
-              <p class="eyebrow">Official Google OAuth 2.0 • Gmail REST API</p>
-              <h2 class="card-title" style="font-size:1.5rem">AI-Powered Gmail Security &amp; Phishing Platform</h2>
-              <p class="card-sub">Connect your real Gmail account via official Google OAuth 2.0. Tokens are encrypted server-side with AES-256-GCM inside HttpOnly cookies and never exposed to frontend JavaScript.</p>
-            </div>
-            <button class="btn btn-primary" data-gmail-action="connect" ${!this.auth.configured ? "disabled" : ""}>
-              Connect Gmail Account
-            </button>
-          </div>
+        <div class="google-auth-card">
+          <img src="/icons/icon-192.png" alt="Day-2-Dech" width="52" height="52" style="border-radius:14px;margin-bottom:16px;border:1px solid var(--border-strong)" />
+          <p class="eyebrow" style="justify-content:center">AI Gmail Security Platform</p>
+          <h2 class="hero-heading" style="font-size:2rem;margin-bottom:10px">Your Inbox. <span class="serif-italic gold-shimmer">Smarter. Safer.</span></h2>
+          <p class="card-sub" style="max-width:380px;margin:0 auto 24px">Experience intelligent email management with AI-powered security and phishing detection.</p>
+          ${oauthErr ? `<div class="card card-tight" style="margin-bottom:18px;border-color:rgba(220,38,38,0.45);text-align:left"><span class="badge badge-red">Sign-In Error</span><div class="card-sub" style="margin-top:6px;color:var(--text-soft)">${esc(errMap[oauthErr] || oauthErr)}</div></div>` : ""}
+          <button class="google-signin-btn" data-gmail-action="connect" ${!this.auth.configured ? "disabled" : ""}>
+            ${googleG}
+            <span>Continue with Google</span>
+          </button>
+          <p class="card-sub" style="margin-top:16px;font-size:0.76rem">Official Google OAuth 2.0 • Read-only &amp; modify access only • Tokens encrypted server-side with AES-256-GCM • Passwords never requested.</p>
           ${!this.auth.configured ? `
-            <div class="gmail-setup-box">
+            <div class="gmail-setup-box" style="text-align:left">
               <div style="font-weight:700;margin-bottom:6px">Backend Google Cloud Configuration Required</div>
-              <div class="card-sub" style="margin-bottom:10px">No simulated authentication is used. To connect live Gmail accounts, deploy on Vercel (or run <code>vercel dev</code>) and set these environment variables:</div>
-              <div class="chips" style="margin-bottom:10px">
+              <div class="card-sub" style="margin-bottom:10px">No simulated authentication is used. Set these environment variables in Vercel (or local <code>.env</code> with <code>vercel dev</code>):</div>
+              <div class="chips">
                 <span class="badge mono">GOOGLE_CLIENT_ID</span>
                 <span class="badge mono">GOOGLE_CLIENT_SECRET</span>
                 <span class="badge mono">TOKEN_ENCRYPTION_KEY</span>
-                <span class="badge badge-blue mono">GEMINI_API_KEY (optional)</span>
-                <span class="badge mono">GMAIL_PUBSUB_TOPIC (optional)</span>
               </div>
-              <div class="card-sub">See <strong>GMAIL_SETUP.md</strong> in the repository for the exact OAuth scopes, callback URL, and Pub/Sub instructions.</div>
             </div>` : ""}
         </div>`;
     }

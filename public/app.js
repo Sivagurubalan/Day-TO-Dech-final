@@ -25,6 +25,7 @@ const TABS = [
   { key: "services", label: "Services", short: "Services", icon: "grid" },
   { key: "habits", label: "Rituals & Notes", short: "Rituals", icon: "check" },
   { key: "insights", label: "Insights", short: "Insights", icon: "chart" },
+  { key: "profile", label: "Profile & Security", short: "Profile", icon: "user" },
   { key: "settings", label: "Settings", short: "Settings", icon: "gear" },
 ];
 
@@ -40,6 +41,7 @@ const ICONS = {
   grid: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
   check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>`,
   chart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg>`,
+  user: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>`,
   gear: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.16.07.33.1.51.1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
   lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
   unlock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>`,
@@ -708,15 +710,132 @@ function renderNews() {
 }
 
 let gmailCtrl = null;
+let profileDropdownOpen = false;
+
 function getGmailCtrl() {
   if (!gmailCtrl) {
     gmailCtrl = new GmailSecurityController({
       onRender: () => render(),
       onToast: (m) => showToast(m),
+      onAuthChange: () => renderProfileMenu(),
     });
     gmailCtrl.checkStatus();
   }
   return gmailCtrl;
+}
+
+function userInitials(name) {
+  const parts = String(name || "M").trim().split(/\s+/).filter(Boolean);
+  return parts.length >= 2 ? (parts[0][0] + parts[1][0]).toUpperCase() : parts[0].slice(0, 2).toUpperCase();
+}
+
+function avatarHtml(prof, fallbackName) {
+  if (prof?.picture) {
+    return `<img src="${esc(prof.picture)}" alt="${esc(prof.name || fallbackName)}" referrerpolicy="no-referrer" />`;
+  }
+  return `<span>${esc(userInitials(prof?.name || fallbackName))}</span>`;
+}
+
+function renderProfileMenu() {
+  const btn = document.getElementById("profile-avatar-btn");
+  const dd = document.getElementById("profile-dropdown");
+  if (!btn || !dd) return;
+  const auth = gmailCtrl?.auth || {};
+  const prof = auth.connected ? auth.profile : null;
+  const displayName = prof?.name || state.profile.displayName || "Member";
+  const email = prof?.email || "Not connected to Google";
+
+  btn.innerHTML = avatarHtml(prof, displayName);
+  btn.setAttribute("aria-expanded", String(profileDropdownOpen));
+  dd.classList.toggle("hidden", !profileDropdownOpen);
+
+  dd.innerHTML = `
+    <div class="profile-dd-head">
+      <div class="profile-dd-avatar">${avatarHtml(prof, displayName)}</div>
+      <div style="min-width:0;flex:1">
+        <div style="font-weight:700;font-size:0.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(displayName)}</div>
+        <div class="card-sub" style="margin:2px 0 0;font-size:0.75rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(email)}</div>
+        ${auth.connected ? `<span class="badge badge-green" style="margin-top:4px">Google Verified</span>` : `<span class="badge" style="margin-top:4px">Local Workspace</span>`}
+      </div>
+    </div>
+    <button class="profile-dd-item" data-dd-nav="profile"><span>Manage Account</span><span>→</span></button>
+    <button class="profile-dd-item" data-dd-nav="inbox"><span>Gmail Connection Settings</span><span>→</span></button>
+    <button class="profile-dd-item" data-dd-nav="profile"><span>Privacy &amp; Security</span><span>→</span></button>
+    <button class="profile-dd-item" data-dd-nav="profile"><span>Notification Preferences</span><span>→</span></button>
+    <button class="profile-dd-item" data-dd-action="toggle-theme"><span>Theme Settings</span><span class="badge">${esc(state.profile.themeMode)}</span></button>
+    <button class="profile-dd-item" data-dd-nav="settings"><span>Settings &amp; Backup</span><span>→</span></button>
+    <div class="profile-dd-sep"></div>
+    ${auth.connected
+      ? `<button class="profile-dd-item danger" data-dd-action="signout"><span>Sign Out &amp; Disconnect Gmail</span><span>⎋</span></button>`
+      : `<button class="profile-dd-item" data-dd-action="connect-google"><span>Continue with Google</span><span>→</span></button>`}
+  `;
+}
+
+function renderProfile() {
+  const auth = getGmailCtrl().auth || {};
+  const prof = auth.connected ? auth.profile : null;
+  const displayName = prof?.name || state.profile.displayName || "Member";
+  const email = prof?.email || "Not connected";
+  const connectedDate = prof?.connectedAt ? new Date(prof.connectedAt).toLocaleString() : "—";
+  const notif = state.profile.notifications || { suspicious: true, highRisk: true, sync: true, general: true };
+
+  return `
+    <div class="card" style="margin-bottom:18px;display:flex;align-items:center;gap:22px;flex-wrap:wrap">
+      <div class="profile-hero-avatar">${avatarHtml(prof, displayName)}</div>
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h2 class="card-title" style="font-size:1.55rem">${esc(displayName)}</h2>
+          ${auth.connected ? `<span class="badge badge-green">Google Verified ✓</span>` : `<span class="badge badge-amber">Not Connected</span>`}
+        </div>
+        <div class="card-sub" style="margin-top:4px">${esc(email)}</div>
+        <div class="card-sub" style="font-size:0.78rem;margin-top:4px">${auth.connected ? `Connected via Google OAuth 2.0 • ${esc(connectedDate)}` : "Connect Google OAuth 2.0 to load your verified Gmail profile and photo."}</div>
+      </div>
+      <div class="btn-row">
+        ${auth.connected
+          ? `<button class="btn btn-sm btn-danger" data-gmail-action="disconnect">Disconnect &amp; Sign Out</button>`
+          : `<button class="btn btn-sm btn-primary" data-gmail-action="connect" ${!auth.configured ? "disabled" : ""}>Continue with Google</button>`}
+      </div>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom:18px">
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:12px">Personal Information</h3>
+        <div class="list">
+          <div class="list-item"><span class="card-sub">Full Name</span><strong>${esc(displayName)}</strong></div>
+          <div class="list-item"><span class="card-sub">Email Address</span><strong class="mono" style="font-size:0.84rem">${esc(email)}</strong></div>
+          <div class="list-item"><span class="card-sub">Account Provider</span><strong>${auth.connected ? "Google OAuth 2.0" : "On-device Local"}</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:12px">Account Security &amp; Session</h3>
+        <div class="list">
+          <div class="list-item"><span class="card-sub">Google Authentication</span><span class="badge ${auth.connected ? "badge-green" : "badge-amber"}">${auth.connected ? "Active" : "Disconnected"}</span></div>
+          <div class="list-item"><span class="card-sub">Token Storage</span><span class="badge badge-blue">AES-256-GCM HttpOnly</span></div>
+          <div class="list-item"><span class="card-sub">Gmail Access Scope</span><span class="badge">readonly / modify / send</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:12px">Notification Preferences</h3>
+        <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">Suspicious email alerts</div><div class="card-sub">Notify when phishing indicators are detected.</div></div><label class="switch"><input type="checkbox" data-notif-key="suspicious" ${notif.suspicious ? "checked" : ""} /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">High-risk email warnings</div><div class="card-sub">Highlight critical SPF/DKIM/DMARC failures.</div></div><label class="switch"><input type="checkbox" data-notif-key="highRisk" ${notif.highRisk ? "checked" : ""} /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">Synchronization updates</div><div class="card-sub">Show toast when new emails sync.</div></div><label class="switch"><input type="checkbox" data-notif-key="sync" ${notif.sync ? "checked" : ""} /><span class="slider"></span></label></div>
+        <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">General app notifications</div><div class="card-sub">Focus timer and reminder updates.</div></div><label class="switch"><input type="checkbox" data-notif-key="general" ${notif.general ? "checked" : ""} /><span class="slider"></span></label></div>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title" style="margin-bottom:12px">Privacy &amp; Data Controls</h3>
+        <div class="toggle-row"><div><div style="font-weight:600;font-size:0.9rem">Online DNS/SPF/DMARC checks</div><div class="card-sub">Verify sender domains when connected.</div></div><label class="switch"><input type="checkbox" id="toggle-auto-dns" ${state.profile.autoAnalyzeOnline !== false ? "checked" : ""} /><span class="slider"></span></label></div>
+        <div class="btn-row" style="margin-top:16px">
+          <button class="btn btn-sm" data-action="export-data">Export Data JSON</button>
+          <button class="btn btn-sm btn-danger" data-action="delete-email-history">Clear Email History</button>
+          <button class="btn btn-sm btn-danger" data-action="reset-data">Delete All App Data</button>
+        </div>
+      </div>
+    </div>`;
 }
 
 function renderInbox() {
@@ -1213,9 +1332,11 @@ function render() {
     services: renderServices,
     habits: renderHabits,
     insights: renderInsights,
+    profile: renderProfile,
     settings: renderSettings,
   };
   content.innerHTML = `<div class="view-enter">${(views[activeTab] || renderToday)()}</div>`;
+  renderProfileMenu();
   updateNetworkStatus();
 
   if (activeTab === "companion") {
@@ -1397,6 +1518,21 @@ function logCompletedTimer(minutes) {
 /* ---------- Event Listeners ---------- */
 document.addEventListener("click", (e) => {
   if (gmailCtrl && gmailCtrl.handleClick(e)) return;
+  const ddNav = e.target.closest("[data-dd-nav]")?.dataset.ddNav;
+  if (ddNav) { profileDropdownOpen = false; renderProfileMenu(); openTab(ddNav); return; }
+  const ddAct = e.target.closest("[data-dd-action]")?.dataset.ddAction;
+  if (ddAct) {
+    profileDropdownOpen = false;
+    renderProfileMenu();
+    if (ddAct === "toggle-theme") { state.profile.themeMode = state.profile.themeMode === "dark" ? "light" : "dark"; persistAndRender(); }
+    else if (ddAct === "signout") getGmailCtrl().disconnectGmail();
+    else if (ddAct === "connect-google") getGmailCtrl().connectGmail();
+    return;
+  }
+  if (!e.target.closest("#profile-menu-wrap") && profileDropdownOpen) {
+    profileDropdownOpen = false;
+    renderProfileMenu();
+  }
   const nav = e.target.closest("[data-nav]");
   if (nav) { openTab(nav.dataset.nav); return; }
 
@@ -1426,6 +1562,13 @@ document.addEventListener("click", (e) => {
   }
 
   const action = e.target.closest("[data-action]")?.dataset.action;
+  if (action === "delete-email-history") {
+    state.emailAuditLog = [];
+    if (gmailCtrl) gmailCtrl.messages = [];
+    persistAndRender();
+    showToast("Email analysis history cleared");
+    return;
+  }
   if (action === "timer-toggle") { timer.running ? pauseTimer() : startTimer(); return; }
   if (action === "timer-reset") { pauseTimer(); timer.remainingSec = timer.targetMinutes * 60; render(); return; }
   if (action === "timer-complete") {
@@ -1774,6 +1917,12 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "toggle-quote") { state.profile.dailyQuoteEnabled = e.target.checked; persistAndRender(); }
   if (e.target.id === "toggle-quiet") { state.profile.quietHoursEnabled = e.target.checked; persistAndRender(); }
   if (e.target.id === "toggle-auto-dns") { state.profile.autoAnalyzeOnline = e.target.checked; persistAndRender(); }
+  if (e.target.dataset?.notifKey) {
+    if (!state.profile.notifications) state.profile.notifications = { suspicious: true, highRisk: true, sync: true, general: true };
+    state.profile.notifications[e.target.dataset.notifKey] = e.target.checked;
+    saveState(state);
+    showToast("Notification preference saved");
+  }
   if (e.target.dataset?.selectEmail) {
     const id = e.target.dataset.selectEmail;
     if (e.target.checked) selectedEmailIds.add(id);
@@ -1880,6 +2029,12 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  document.getElementById("profile-avatar-btn").onclick = (ev) => {
+    ev.stopPropagation();
+    profileDropdownOpen = !profileDropdownOpen;
+    renderProfileMenu();
+  };
+  getGmailCtrl(); // Preload OAuth profile status so real Google avatar shows immediately
   updateLiveClock();
   setInterval(updateLiveClock, 15000);
 
