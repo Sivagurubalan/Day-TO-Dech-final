@@ -1,5 +1,7 @@
 /* Day-2-Dech Web App — Complete Interactive Workspace */
 import { GmailSecurityController } from "./gmail-ui.js";
+import { INDIA_STATES_DISTRICTS, LOCAL_NEWS_CATEGORIES } from "./india-locations.js";
+import { StoriesController } from "./stories-ui.js";
 import {
   CATEGORIES,
   DAILY_QUOTES,
@@ -18,6 +20,7 @@ import {
 const TABS = [
   { key: "today", label: "Today", short: "Today", icon: "home" },
   { key: "news", label: "Smart News", short: "News", icon: "news" },
+  { key: "stories", label: "Stories", short: "Stories", icon: "book" },
   { key: "inbox", label: "Email Vault", short: "Inbox", icon: "mail" },
   { key: "queries", label: "Queries", short: "Search", icon: "search" },
   { key: "companion", label: "AI Companion", short: "AI", icon: "bot" },
@@ -34,6 +37,7 @@ const BOTTOM_KEYS = ["today", "news", "inbox", "companion", "alerts"];
 const ICONS = {
   home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>`,
   news: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5Z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>`,
+  book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
   mail: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>`,
   search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
   bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 14h.01M15 14h.01M9 17h6"/></svg>`,
@@ -166,7 +170,10 @@ function openTab(key) {
     activeTab = key;
     if (key === "news" && !newsState.items.length && navigator.onLine && !newsState.loading) {
       fetchLiveWeather();
-      fetchLiveNews();
+      fetchDistrictNews();
+    }
+    if (key === "stories" && !getStoriesCtrl().remoteStories.length && navigator.onLine) {
+      getStoriesCtrl().fetchLibrary(true);
     }
     render();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -631,6 +638,7 @@ function renderNews() {
       </div>
     </div>
 
+    ${renderLocationSelectorCard()}
     ${newsState.error ? `<div class="card" style="margin-bottom:16px;border-color:rgba(245,158,11,0.4)"><div class="badge badge-amber">${esc(newsState.error)}</div></div>` : ""}
 
     ${deck.length ? `
@@ -707,6 +715,80 @@ function renderNews() {
         </div>`).join("") || `<div class="empty-state">Bookmark any headline above to keep it offline.</div>`}
       </div>
     </div>`;
+}
+
+async function fetchDistrictNews(refresh = false) {
+  const selState = state.profile.indiaState || "Tamil Nadu";
+  const selDist = state.profile.indiaDistrict || "Chengalpattu";
+  const selCat = newsState.localCategory || "All";
+  if (!navigator.onLine) {
+    newsState.loading = false;
+    newsState.error = "You are offline. Local news discovery requires internet — your Saved News stays readable offline.";
+    render();
+    return;
+  }
+  newsState.loading = true;
+  newsState.error = null;
+  render();
+  try {
+    const params = new URLSearchParams({ state: selState, district: selDist, category: selCat });
+    if (refresh) params.set("refresh", "1");
+    const res = await fetch(`/api/news/local?${params.toString()}`);
+    if (!res.ok) throw new Error("Local news API unavailable");
+    const json = await res.json();
+    newsState.items = (json.articles || []).map((a) => ({
+      ...a,
+      imageUrl: a.imageUrl || "",
+    }));
+    newsState.swapIndex = 0;
+    startNewsSwapTimer();
+    newsState.updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    newsState.loading = false;
+    render();
+  } catch {
+    // Graceful fallback to general RSS search if backend route isn't running locally
+    newsState.loading = false;
+    await fetchLiveNews(`${selDist} ${selState} news`);
+  }
+}
+
+function renderLocationSelectorCard() {
+  const states = Object.keys(INDIA_STATES_DISTRICTS).sort();
+  const selState = state.profile.indiaState || "Tamil Nadu";
+  const districts = INDIA_STATES_DISTRICTS[selState] || [];
+  const selDist = districts.includes(state.profile.indiaDistrict) ? state.profile.indiaDistrict : (districts[0] || "");
+  return `
+    <div class="card card-tight" style="margin-bottom:16px">
+      <form id="india-loc-form" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+        <div class="field" style="flex:1;min-width:170px;margin:0">
+          <label class="label">State</label>
+          <select class="select" name="indiaState" id="india-state-select">
+            ${states.map((st) => `<option value="${esc(st)}" ${st === selState ? "selected" : ""}>${esc(st)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="field" style="flex:1;min-width:170px;margin:0">
+          <label class="label">District</label>
+          <select class="select" name="indiaDistrict" id="india-district-select">
+            ${districts.map((d) => `<option value="${esc(d)}" ${d === selDist ? "selected" : ""}>${esc(d)}</option>`).join("")}
+          </select>
+        </div>
+        <button class="btn btn-primary" type="submit">${newsState.loading ? "Discovering…" : "Load District News"}</button>
+      </form>
+      <div class="chips" style="margin-top:12px">
+        ${LOCAL_NEWS_CATEGORIES.slice(0, 8).map((c) => `<button class="chip ${(newsState.localCategory || "All") === c ? "active" : ""}" data-local-news-cat="${esc(c)}">${esc(c)}</button>`).join("")}
+      </div>
+    </div>`;
+}
+
+let storiesCtrl = null;
+function getStoriesCtrl() {
+  if (!storiesCtrl) {
+    storiesCtrl = new StoriesController({
+      onRender: () => render(),
+      onToast: (m) => showToast(m),
+    });
+  }
+  return storiesCtrl;
 }
 
 let gmailCtrl = null;
@@ -1322,6 +1404,7 @@ function render() {
   const views = {
     today: renderToday,
     news: renderNews,
+    stories: () => getStoriesCtrl().render(),
     inbox: renderInbox,
     queries: renderQueries,
     companion: renderCompanion,
@@ -1514,7 +1597,10 @@ function logCompletedTimer(minutes) {
 
 /* ---------- Event Listeners ---------- */
 document.addEventListener("click", (e) => {
+  if (storiesCtrl && storiesCtrl.handleClick(e)) return;
   if (gmailCtrl && gmailCtrl.handleClick(e)) return;
+  const lnc = e.target.closest("[data-local-news-cat]")?.dataset.localNewsCat;
+  if (lnc) { newsState.localCategory = lnc; fetchDistrictNews(false); return; }
   const ddNav = e.target.closest("[data-dd-nav]")?.dataset.ddNav;
   if (ddNav) { profileDropdownOpen = false; renderProfileMenu(); openTab(ddNav); return; }
   const ddAct = e.target.closest("[data-dd-action]")?.dataset.ddAction;
@@ -1805,9 +1891,19 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("submit", (e) => {
+  if (storiesCtrl && storiesCtrl.handleSubmit(e)) return;
   if (gmailCtrl && gmailCtrl.handleSubmit(e)) return;
   e.preventDefault();
   const fd = new FormData(e.target);
+
+  if (e.target.id === "india-loc-form") {
+    state.profile.indiaState = String(fd.get("indiaState") || "Tamil Nadu");
+    state.profile.indiaDistrict = String(fd.get("indiaDistrict") || "");
+    saveState(state);
+    fetchDistrictNews(true);
+    showToast(`Location saved: ${state.profile.indiaDistrict}, ${state.profile.indiaState}`);
+    return;
+  }
 
   if (e.target.id === "profile-display-name-form") {
     const val = String(fd.get("displayName") || "").trim();
@@ -1925,6 +2021,15 @@ document.addEventListener("input", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (e.target.id === "india-state-select") {
+    const st = e.target.value;
+    const dists = INDIA_STATES_DISTRICTS[st] || [];
+    state.profile.indiaState = st;
+    state.profile.indiaDistrict = dists[0] || "";
+    saveState(state);
+    render();
+    return;
+  }
   if (e.target.id === "unit-mode") { unitMode = e.target.value; render(); }
   if (e.target.id === "toggle-theme") { state.profile.themeMode = e.target.checked ? "dark" : "light"; persistAndRender(); }
   if (e.target.id === "toggle-quote") { state.profile.dailyQuoteEnabled = e.target.checked; persistAndRender(); }
