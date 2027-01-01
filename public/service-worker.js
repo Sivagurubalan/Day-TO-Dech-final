@@ -1,5 +1,5 @@
 /* Day-2-Dech Service Worker — Offline-First Web App Caching */
-const CACHE_VERSION = "v2.3.0";
+const CACHE_VERSION = "v2.4.0";
 const STATIC_CACHE = `daytodech-static-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `daytodech-runtime-${CACHE_VERSION}`;
 
@@ -9,6 +9,7 @@ const PRECACHE_ASSETS = [
   "/styles.css",
   "/app.js",
   "/store.js",
+  "/gmail-ui.js",
   "/offline.html",
   "/manifest.json",
   "/icons/icon-192.png",

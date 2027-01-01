@@ -1,4 +1,5 @@
 /* Day-2-Dech Web App — Complete Interactive Workspace */
+import { GmailSecurityController } from "./gmail-ui.js";
 import {
   CATEGORIES,
   DAILY_QUOTES,
@@ -577,10 +578,23 @@ function renderNews() {
     </div>`;
 }
 
+let gmailCtrl = null;
+function getGmailCtrl() {
+  if (!gmailCtrl) {
+    gmailCtrl = new GmailSecurityController({
+      onRender: () => render(),
+      onToast: (m) => showToast(m),
+    });
+    gmailCtrl.checkStatus();
+  }
+  return gmailCtrl;
+}
+
 function renderInbox() {
+  const oauthHtml = getGmailCtrl().render();
   if (!vaultUnlocked) {
-    return `
-      <div class="card pin-card">
+    return `${oauthHtml}
+      <div class="card pin-card" style="margin-top:20px">
         <div style="width:52px;height:52px;border-radius:16px;background:var(--surface-2);border:1px solid var(--border);display:grid;place-items:center;margin:0 auto 14px">${ICONS.lock}</div>
         <h2 class="card-title" style="font-size:1.25rem">Email Vault Locked</h2>
         <p class="card-sub" style="margin-bottom:18px">Enter your privacy PIN to view and analyze emails.<br/>Default PIN: <span class="mono">1234</span> (changeable in Settings).</p>
@@ -604,7 +618,8 @@ function renderInbox() {
   const allVisibleSelected = filtered.length > 0 && filtered.every((e) => selectedEmailIds.has(e.id));
 
   return `
-    <div class="card" style="margin-bottom:16px;border-color:var(--border-strong)">
+    ${oauthHtml}
+    <div class="card" style="margin-top:20px;margin-bottom:16px;border-color:var(--border-strong)">
       <div class="card-header" style="flex-wrap:wrap">
         <div>
           <h2 class="card-title">Automated Email Analysis &amp; Fake→Spam Engine</h2>
@@ -1119,6 +1134,7 @@ function logCompletedTimer(minutes) {
 
 /* ---------- Event Listeners ---------- */
 document.addEventListener("click", (e) => {
+  if (gmailCtrl && gmailCtrl.handleClick(e)) return;
   const nav = e.target.closest("[data-nav]");
   if (nav) { openTab(nav.dataset.nav); return; }
 
@@ -1357,6 +1373,7 @@ document.addEventListener("click", (e) => {
 });
 
 document.addEventListener("submit", (e) => {
+  if (gmailCtrl && gmailCtrl.handleSubmit(e)) return;
   e.preventDefault();
   const fd = new FormData(e.target);
 
