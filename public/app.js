@@ -65,7 +65,8 @@ let timer = {
 
 // Live news & weather state
 let weatherState = { loading: false, error: null, data: null, updatedAt: null };
-let newsState = { loading: false, error: null, items: [], query: "India technology", category: "all", updatedAt: null };
+let newsState = { loading: false, error: null, items: [], query: "India technology", category: "all", updatedAt: null, swapIndex: 0, swapPaused: false };
+let swapTimer = null;
 let emailFilter = "all";
 let emailSearch = "";
 let selectedEmailId = null;
@@ -276,15 +277,25 @@ async function fetchLiveNews(customQuery = null) {
     if (!res.ok) throw new Error("Feed unavailable");
     const json = await res.json();
     if (json.status !== "ok" || !Array.isArray(json.items)) throw new Error("Invalid feed");
-    newsState.items = json.items.slice(0, 15).map((item) => ({
-      id: item.guid || item.link || uid(),
-      title: String(item.title || "Untitled").replace(/\s+-\s+[^-]+$/, ""),
-      source: item.author || (String(item.title || "").split(" - ").pop() || "News Desk"),
-      url: item.link,
-      publishedAt: item.pubDate ? new Date(item.pubDate).toLocaleString() : "Recent",
-      summary: String(item.description || "").replace(/<[^>]+>/g, "").trim().slice(0, 260),
-      category: q.toLowerCase().includes("tech") ? "technology" : q.toLowerCase().includes("sport") ? "sports" : "local",
-    }));
+    newsState.items = json.items.slice(0, 15).map((item) => {
+      const descRaw = String(item.description || "");
+      const contentRaw = String(item.content || "");
+      const imgFromHtml = (contentRaw + " " + descRaw).match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] || "";
+      const imageUrl = String(item.thumbnail || item.enclosure?.link || item.enclosure?.thumbnail || imgFromHtml || "").trim();
+      const safeImage = /^https?:\/\//i.test(imageUrl) ? imageUrl : "";
+      return {
+        id: item.guid || item.link || uid(),
+        title: String(item.title || "Untitled").replace(/\s+-\s+[^-]+$/, ""),
+        source: item.author || (String(item.title || "").split(" - ").pop() || "News Desk"),
+        url: item.link,
+        imageUrl: safeImage,
+        publishedAt: item.pubDate ? new Date(item.pubDate).toLocaleString() : "Recent",
+        summary: descRaw.replace(/<[^>]+>/g, "").trim().slice(0, 260),
+        category: q.toLowerCase().includes("tech") ? "technology" : q.toLowerCase().includes("sport") ? "sports" : "local",
+      };
+    });
+    newsState.swapIndex = 0;
+    startNewsSwapTimer();
     newsState.updatedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     newsState.loading = false;
   } catch (err) {
@@ -550,13 +561,43 @@ function estimateReadMin(item) {
   return Math.max(1, Math.round(words / 45) + 1);
 }
 
+function updateSwapClasses() {
+  const stage = document.getElementById("news-swap-stage");
+  if (!stage) return;
+  const cards = [...stage.querySelectorAll(".card-swap-item")];
+  const n = cards.length;
+  if (!n) return;
+  cards.forEach((card, i) => {
+    const rel = (i - newsState.swapIndex + n) % n;
+    card.classList.remove("pos-0", "pos-1", "pos-2", "pos-3", "pos-hidden");
+    card.classList.add(rel <= 3 ? `pos-${rel}` : "pos-hidden");
+  });
+  document.querySelectorAll(".swap-dot").forEach((d, i) => d.classList.toggle("active", i === newsState.swapIndex));
+  const cur = newsState.items[newsState.swapIndex];
+  const metaEl = document.getElementById("swap-active-meta");
+  if (cur && metaEl) {
+    metaEl.innerHTML = `<span class="eyebrow">${esc(cur.source)} • ${estimateReadMin(cur)} min read</span><h2 class="card-title" style="font-family:var(--font-serif);font-size:1.45rem;line-height:1.25">${esc(cur.title)}</h2><p class="card-sub">${esc(cur.summary || "")}</p>`;
+  }
+}
+
+function startNewsSwapTimer() {
+  clearInterval(swapTimer);
+  swapTimer = setInterval(() => {
+    if (activeTab !== "news" || newsState.swapPaused || articleReader.open) return;
+    const n = Math.min(5, newsState.items.length);
+    if (n <= 1) return;
+    newsState.swapIndex = (newsState.swapIndex + 1) % n;
+    updateSwapClasses();
+  }, 5200);
+}
+
 function renderNews() {
   const w = weatherState.data;
-  const featured = newsState.items[0] || null;
-  const secondary = newsState.items.slice(1, 4);
-  const rest = newsState.items.slice(4);
+  const deck = newsState.items.slice(0, 5);
+  const activeCard = deck[newsState.swapIndex] || deck[0] || null;
+  const rest = newsState.items.slice(5);
   return `
-    <div class="grid grid-2" style="margin-bottom:16px">
+    <div class="grid grid-2" style="margin-bottom:18px">
       <div class="card tilt-card">
         <div class="card-header">
           <div><h2 class="card-title">Live Weather</h2><p class="card-sub">${w ? `${esc(w.city)} • Updated ${esc(weatherState.updatedAt)}` : "Powered by Open-Meteo (online feature)"}</p></div>
@@ -590,37 +631,55 @@ function renderNews() {
 
     ${newsState.error ? `<div class="card" style="margin-bottom:16px;border-color:rgba(245,158,11,0.4)"><div class="badge badge-amber">${esc(newsState.error)}</div></div>` : ""}
 
-    ${featured ? `
-      <div class="editorial-grid">
-        <article class="editorial-hero tilt-card" data-open-article-src="live" data-open-article-idx="0">
-          <span class="eyebrow">Featured Story • ${esc(featured.category || "News")}</span>
-          <h2 class="editorial-hero-title">${esc(featured.title)}</h2>
-          <p class="card-sub" style="max-width:58ch;margin-bottom:12px">${esc(featured.summary || "")}</p>
-          <div class="btn-row">
-            <span class="badge">${esc(featured.source)}</span>
-            <span class="badge">${esc(featured.publishedAt)}</span>
-            <span class="badge badge-blue">${estimateReadMin(featured)} min read</span>
+    ${deck.length ? `
+      <div class="card" style="margin-bottom:20px;overflow:visible">
+        <div class="news-swap-section">
+          <div class="news-swap-meta">
+            <div id="swap-active-meta">
+              <span class="eyebrow">${esc(activeCard.source)} • ${estimateReadMin(activeCard)} min read</span>
+              <h2 class="card-title" style="font-family:var(--font-serif);font-size:1.45rem;line-height:1.25">${esc(activeCard.title)}</h2>
+              <p class="card-sub">${esc(activeCard.summary || "")}</p>
+            </div>
+            <div class="btn-row" style="margin-top:6px">
+              <button class="btn btn-sm btn-primary" data-open-article-src="live" data-open-article-idx="${newsState.swapIndex}">Read Story</button>
+              <button class="btn btn-sm" data-swap-dir="-1" aria-label="Previous card">←</button>
+              <button class="btn btn-sm" data-swap-dir="1" aria-label="Next card">→</button>
+            </div>
+            <div class="swap-dots">
+              ${deck.map((_, i) => `<button class="swap-dot ${i === newsState.swapIndex ? "active" : ""}" data-swap-to="${i}" aria-label="Show story ${i + 1}"></button>`).join("")}
+            </div>
           </div>
-        </article>
-        <div class="editorial-side">
-          ${secondary.map((item, i) => `
-            <article class="editorial-secondary tilt-card" data-open-article-src="live" data-open-article-idx="${i + 1}">
-              <div class="eyebrow" style="margin-bottom:4px">${esc(item.source)} • ${estimateReadMin(item)} min read</div>
-              <h3>${esc(item.title)}</h3>
-              <div class="list-meta">${esc(item.publishedAt)}</div>
-            </article>`).join("")}
+
+          <div class="news-swap-stage" id="news-swap-stage">
+            ${deck.map((item, i) => {
+              const rel = (i - newsState.swapIndex + deck.length) % deck.length;
+              const posCls = rel <= 3 ? `pos-${rel}` : "pos-hidden";
+              return `<article class="card-swap-item ${posCls}" data-open-article-src="live" data-open-article-idx="${i}">
+                <div class="swap-media">
+                  ${item.imageUrl ? `<img src="${esc(item.imageUrl)}" alt="${esc(item.title)}" loading="lazy" referrerpolicy="no-referrer" />` : ""}
+                </div>
+                <div class="swap-scrim"></div>
+                <div class="swap-content">
+                  <span class="badge badge-blue" style="width:fit-content">${esc(item.source)} • ${estimateReadMin(item)} min</span>
+                  <h3 class="swap-title">${esc(item.title)}</h3>
+                  <div class="card-sub" style="margin:0;color:rgba(255,255,255,0.72)">${esc(item.publishedAt)}</div>
+                </div>
+              </article>`;
+            }).join("")}
+          </div>
         </div>
       </div>` : ""}
 
     <div class="card" style="margin-bottom:16px">
       <div class="card-header">
-        <div><h2 class="card-title">${rest.length ? `More Headlines (${rest.length})` : `Live Headlines (${newsState.items.length})`}</h2><p class="card-sub">${newsState.updatedAt ? `Updated ${esc(newsState.updatedAt)} • Click any headline for the distraction-free reader` : "Generate a feed above to fetch live stories"}</p></div>
+        <div><h2 class="card-title">${rest.length ? `More Headlines (${rest.length})` : `Live Headlines (${newsState.items.length})`}</h2><p class="card-sub">${newsState.updatedAt ? `Updated ${esc(newsState.updatedAt)} • Official images & distraction-free reader` : "Generate a feed above to fetch live stories"}</p></div>
       </div>
       <div class="list">
         ${rest.map((item, i) => {
-          const idx = i + 4;
+          const idx = i + 5;
           const saved = state.savedNews.some((s) => s.url === item.url && s.title === item.title);
-          return `<div class="list-item" style="cursor:pointer" data-open-article-src="live" data-open-article-idx="${idx}">
+          return `<div class="list-item" style="cursor:pointer;align-items:center" data-open-article-src="live" data-open-article-idx="${idx}">
+            ${item.imageUrl ? `<div class="news-thumb"><img src="${esc(item.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>` : ""}
             <div class="list-main">
               <div class="list-title">${esc(item.title)}</div>
               <div class="list-meta">${esc(item.source)} • ${esc(item.publishedAt)} • ${estimateReadMin(item)} min read</div>
@@ -628,14 +687,15 @@ function renderNews() {
             </div>
             <button class="btn btn-sm ${saved ? "" : "btn-primary"}" data-save-news="${esc(item.id)}" ${saved ? "disabled" : ""}>${saved ? "Saved" : "Save"}</button>
           </div>`;
-        }).join("") || (!featured ? `<div class="empty-state">${newsState.loading ? "Fetching live publisher headlines…" : "Tap Generate to fetch live news stories."}</div>` : "")}
+        }).join("") || (!deck.length ? `<div class="empty-state">${newsState.loading ? "Fetching live publisher headlines…" : "Tap Generate to fetch live news stories."}</div>` : "")}
       </div>
     </div>
 
     <div class="card">
       <div class="card-header"><div><h2 class="card-title">Saved News (Offline Ready • ${state.savedNews.length})</h2><p class="card-sub">Always available on your device without internet.</p></div></div>
       <div class="list">
-        ${state.savedNews.map((n, i) => `<div class="list-item" style="cursor:pointer" data-open-article-src="saved" data-open-article-idx="${i}">
+        ${state.savedNews.map((n, i) => `<div class="list-item" style="cursor:pointer;align-items:center" data-open-article-src="saved" data-open-article-idx="${i}">
+          ${n.imageUrl ? `<div class="news-thumb"><img src="${esc(n.imageUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" /></div>` : ""}
           <div class="list-main">
             <div class="list-title">${esc(n.title)}</div>
             <div class="list-meta">${esc(n.source)} • ${esc(n.publishedAt || "")}</div>
@@ -1214,6 +1274,7 @@ function renderArticleReader() {
           <span class="badge">${esc(item.source || "Publisher")}</span>
           <span class="badge">${esc(item.publishedAt || "")}</span>
         </div>
+        ${item.imageUrl ? `<img class="article-hero-img" src="${esc(item.imageUrl)}" alt="${esc(item.title)}" referrerpolicy="no-referrer" />` : ""}
         <div class="article-body" style="font-size:${articleReader.fontSize}px">
           ${paragraphs.map((p) => `<p>${esc(p)}</p>`).join("")}
           ${item.url ? `<div style="margin-top:28px;padding-top:18px;border-top:1px solid var(--border)"><a class="btn btn-primary" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">Read Full Article at Publisher ↗</a></div>` : ""}
@@ -1481,6 +1542,23 @@ document.addEventListener("click", (e) => {
   const openArt = e.target.closest("[data-open-article-idx]");
   if (openArt) {
     openArticleReader(openArt.dataset.openArticleSrc || "live", Number(openArt.dataset.openArticleIdx));
+    return;
+  }
+  const swapDir = e.target.closest("[data-swap-dir]");
+  if (swapDir) {
+    const n = Math.min(5, newsState.items.length);
+    if (n > 1) {
+      newsState.swapIndex = (newsState.swapIndex + Number(swapDir.dataset.swapDir) + n) % n;
+      updateSwapClasses();
+      startNewsSwapTimer();
+    }
+    return;
+  }
+  const swapTo = e.target.closest("[data-swap-to]");
+  if (swapTo) {
+    newsState.swapIndex = Number(swapTo.dataset.swapTo);
+    updateSwapClasses();
+    startNewsSwapTimer();
     return;
   }
 

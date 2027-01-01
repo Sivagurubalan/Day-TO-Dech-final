@@ -815,7 +815,120 @@ a:hover { text-decoration: underline; }
 .gmail-modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.74); backdrop-filter: blur(8px); display: grid; place-items: center; padding: 20px; z-index: 95; }
 .gmail-modal { max-width: 480px; width: 100%; }
 
-/* ---------- EDITORIAL NEWS & CINEMATIC ARTICLE READER ---------- */
+/* ---------- EDITORIAL NEWS & 3D CARD-SWAP STACK ---------- */
+.news-swap-section {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1.35fr);
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 24px;
+}
+.news-swap-meta { display: flex; flex-direction: column; gap: 12px; }
+.news-swap-stage {
+  position: relative;
+  height: 360px;
+  perspective: 1200px;
+  transform-style: preserve-3d;
+}
+.card-swap-item {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  background: var(--surface-solid);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transform-origin: center right;
+  transition: transform 0.72s var(--ease-cinematic), opacity 0.55s var(--ease-cinematic), border-color 0.3s;
+  will-change: transform, opacity;
+}
+.card-swap-item.pos-0 { z-index: 5; transform: translate3d(0, 0, 0) scale(1) rotateY(0deg); opacity: 1; }
+.card-swap-item.pos-1 { z-index: 4; transform: translate3d(26px, -14px, -60px) scale(0.95) rotateY(-4deg); opacity: 0.82; }
+.card-swap-item.pos-2 { z-index: 3; transform: translate3d(52px, -26px, -120px) scale(0.9) rotateY(-8deg); opacity: 0.58; }
+.card-swap-item.pos-3 { z-index: 2; transform: translate3d(72px, -34px, -180px) scale(0.85) rotateY(-10deg); opacity: 0.32; }
+.card-swap-item.pos-hidden { z-index: 1; transform: translate3d(-40px, 18px, -220px) scale(0.86) rotateY(6deg); opacity: 0; pointer-events: none; }
+.card-swap-item:hover.pos-0 { border-color: rgba(212, 175, 55, 0.6); }
+
+.swap-media {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(500px circle at 80% 10%, rgba(212, 175, 55, 0.22), transparent 60%), linear-gradient(155deg, #161d33 0%, #0a0e1a 100%);
+  overflow: hidden;
+}
+.swap-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.9s var(--ease-cinematic), opacity 0.5s;
+}
+.card-swap-item:hover .swap-media img { transform: scale(1.06); }
+.swap-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 14, 26, 0.08) 0%, rgba(10, 14, 26, 0.45) 48%, rgba(10, 14, 26, 0.94) 100%);
+}
+.swap-content {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.swap-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.25rem, 2.1vw, 1.7rem);
+  font-weight: 600;
+  line-height: 1.2;
+  color: #fff;
+  margin: 0;
+}
+.swap-dots { display: flex; align-items: center; gap: 6px; }
+.swap-dot {
+  width: 8px; height: 8px; border-radius: 999px; border: 0; padding: 0;
+  background: rgba(255, 255, 255, 0.22); transition: width 0.28s var(--ease-cinematic), background 0.28s;
+}
+.swap-dot.active { width: 26px; background: var(--gold); }
+
+/* News card official thumbnail with hover zoom */
+.news-thumb {
+  width: 96px;
+  height: 72px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(145deg, rgba(212, 175, 55, 0.14), rgba(18, 24, 43, 0.8));
+}
+.news-thumb img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+  transition: transform 0.55s var(--ease-cinematic);
+}
+.list-item:hover .news-thumb img { transform: scale(1.08); }
+
+.article-hero-img {
+  width: 100%;
+  max-height: 420px;
+  object-fit: cover;
+  border-radius: 20px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border-strong);
+  animation: fadeSlideUp 0.5s var(--ease-cinematic) both;
+}
+
+@media (max-width: 900px) {
+  .news-swap-section { grid-template-columns: 1fr; }
+  .news-swap-stage { height: 310px; }
+  .card-swap-item.pos-1 { transform: translate3d(14px, -10px, -60px) scale(0.95); }
+  .card-swap-item.pos-2 { transform: translate3d(26px, -18px, -120px) scale(0.9); }
+  .card-swap-item.pos-3 { display: none; }
+  .news-thumb { width: 78px; height: 60px; }
+}
+
 .editorial-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; margin-bottom: 20px; }
 .editorial-hero {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end;
