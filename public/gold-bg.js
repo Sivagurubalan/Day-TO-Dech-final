@@ -113,20 +113,20 @@
         [1, "rgba(231, 189, 100, 0)"],
       ]);
     } else {
-      drawLightField(f1x, f1y, maxDim * 0.64, [
-        [0, "rgba(231, 189, 100, 0.14)"],
-        [0.42, "rgba(165, 110, 54, 0.065)"],
-        [1, "rgba(14, 9, 4, 0)"],
+      drawLightField(f1x, f1y, maxDim * 0.68, [
+        [0, "rgba(206, 146, 73, 0.075)"],
+        [0.42, "rgba(120, 78, 34, 0.032)"],
+        [1, "rgba(3, 3, 4, 0)"],
       ]);
-      drawLightField(f2x, f2y, maxDim * 0.58, [
-        [0, "rgba(165, 110, 54, 0.095)"],
-        [0.5, "rgba(92, 58, 24, 0.04)"],
-        [1, "rgba(14, 9, 4, 0)"],
+      drawLightField(f2x, f2y, maxDim * 0.62, [
+        [0, "rgba(120, 78, 34, 0.055)"],
+        [0.5, "rgba(42, 28, 14, 0.022)"],
+        [1, "rgba(3, 3, 4, 0)"],
       ]);
-      drawLightField(f3x, f3y, maxDim * 0.4, [
-        [0, "rgba(247, 230, 196, 0.07)"],
-        [0.55, "rgba(231, 189, 100, 0.025)"],
-        [1, "rgba(14, 9, 4, 0)"],
+      drawLightField(f3x, f3y, maxDim * 0.42, [
+        [0, "rgba(230, 200, 152, 0.042)"],
+        [0.55, "rgba(165, 110, 54, 0.015)"],
+        [1, "rgba(3, 3, 4, 0)"],
       ]);
     }
 
@@ -145,9 +145,9 @@
         grad.addColorStop(0.55, `rgba(165, 110, 54, ${a * 0.28})`);
         grad.addColorStop(1, "rgba(165, 110, 54, 0)");
       } else {
-        grad.addColorStop(0, `rgba(247, 230, 196, ${a * 1.1})`);
-        grad.addColorStop(0.45, `rgba(231, 189, 100, ${a * 0.68})`);
-        grad.addColorStop(1, "rgba(165, 110, 54, 0)");
+        grad.addColorStop(0, `rgba(230, 200, 152, ${a * 0.72})`);
+        grad.addColorStop(0.45, `rgba(206, 146, 73, ${a * 0.42})`);
+        grad.addColorStop(1, "rgba(3, 3, 4, 0)");
       }
 
       ctx.strokeStyle = grad;
@@ -183,7 +183,7 @@
 
       ctx.fillStyle = isLight
         ? `rgba(165, 110, 54, ${alpha})`
-        : `rgba(247, 230, 196, ${alpha})`;
+        : `rgba(230, 200, 152, ${alpha * 0.6})`;
       ctx.beginPath();
       ctx.arc(px, wrappedY, p.r, 0, Math.PI * 2);
       ctx.fill();
